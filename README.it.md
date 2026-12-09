@@ -7,12 +7,28 @@ a oneko, senza X11/XWayland nello stack.
 
 ## Stato
 
-**v0.1**. Build verde, CLI e output Waybar funzionanti, overlay Wayland
-e loop di cursor-chase cablati end-to-end su Hyprland. Out of the box,
-senza alcun asset sprite esterno, il pet è un piccolo gatto bianco
-disegnato con path Cairo — testa, orecchie, occhi (con pupille), coda
-che oscilla, animazione delle zampe, posa sleep raggomitolata in una
-cuccia rosa con fiocco e cuoricini.
+Il gatto insegue il cursore su Hyprland, si siede con la coda in movimento e
+si raggomitola nella cuccia rosa. Il gatto singolo è bianco. Imposta
+`cat_count` da 2 a 5 per farlo seguire da altri gatti. A ogni avvio il gruppo
+riceve mantelli diversi che conserva anche durante la camminata e il sonno.
+L’esempio `examples/aymm.conf` avvia tre gatti.
+
+Dal **15 novembre al 6 gennaio inclusi** i gatti portano il cappello di
+Babbo Natale. Sul monitor principale sorge un albero illuminato. Dopo cinque
+secondi con il cursore fermo, il gatto principale torna all’albero e dà
+zampate alla pallina, alternando il gioco al riposo. Nel focus del Pomodoro
+si ritira in cuccia e le luci restano fisse. Il tema segue la data locale
+anche se il programma rimane aperto a mezzanotte.
+
+I gatti miagolano ogni uno–tre minuti durante l’uso normale. Un clic
+sinistro sull’albero suona un carillon natalizio di sette secondi.
+I suoni ElevenLabs sono inclusi e funzionano offline tramite `pw-play`
+(PipeWire) o `paplay` (PulseAudio). Imposta `sound_enabled=false` per il silenzio.
+
+Con l’account Linux `bianca` compare tutto l’anno **Kirby nei panni della
+Regina Bianca**, con corona e scettro. Due gatti le si strusciano sulle
+guance. A Natale anche loro indossano il cappello. I pacchetti PNG personali
+mantengono il proprio disegno per il gatto principale.
 
 ## Perché un pet Wayland-native
 
@@ -212,16 +228,14 @@ src/
   animation/      SpriteSheet, Animation     loader PNG + (stato,direzione)→frame
   pomodoro/       PomodoroTimer              timer puro
   waybar/         WaybarStatus               formatter JSON
-  persona/        UserPersona                neutra; variante queen sul branch dedicato
+  persona/        UserPersona                saluti e riconoscimento dell’account bianca
   cli/            Cli, ControlSocket         parser argv + canale AF_UNIX
 ```
 
 ## Branch
 
-- `master` — persona neutra, mainline supportata.
-- `feature/queen-bianca-mode` — override opt-in che saluta l'utente come
-  "Queen" se lo username di sistema è una variante di Bianca. Vive sul suo
-  branch di proposito, non viene merged in master.
+- `master` è il ramo principale. La build standard riconosce l’account `bianca`.
+- La variante `aymm-queen` estende i saluti regali anche ad alcuni soprannomi.
 
 ## Licenza
 

@@ -14,11 +14,27 @@ inspired by oneko, with no X11/XWayland in the stack.
 
 ## Status
 
-**v0.1**. Build green, CLI and Waybar output working, Wayland overlay
-and cursor-chase loop wired end-to-end on Hyprland. Out of the box,
-without any external sprite asset, the pet is a small white cat drawn
-with Cairo paths — head, ears, eyes (with pupils), tail wag, leg
-animation, sleep pose curled in a pink basket with bow and hearts.
+The cat chases the cursor on Hyprland, sits and swishes its tail, and curls
+up in a pink basket to sleep. A single cat is white. Set `cat_count` to
+2–5 to add companions. Each cat in the group draws a different coat at
+startup and keeps it while walking and sleeping. The example configuration
+in `examples/aymm.conf` starts three cats.
+
+From **November 15 through January 6 inclusive**, the cats wear Santa hats
+and a lit Christmas tree stands on the primary output. After five seconds
+with the cursor still, the main cat returns to the tree and bats at its
+bauble between naps. During Pomodoro focus it retires to its basket and the
+lights hold steady. The season follows local time even across midnight.
+
+The cats meow every one to three minutes during ordinary use. Left-click
+the tree to play a seven-second Christmas music-box tune. The bundled
+ElevenLabs clips play offline through `pw-play` (PipeWire) or `paplay`
+(PulseAudio). Set `sound_enabled=false` to mute them.
+
+The Linux account `bianca` gets **Kirby as Queen Bianca** year-round.
+She wears a crown and holds a sceptre while two cats nuzzle her cheeks.
+At Christmas they wear Santa hats too. Custom PNG packs keep their
+own artwork for the main cat.
 
 ## Why a Wayland-native pet
 
@@ -217,16 +233,14 @@ src/
   animation/      SpriteSheet, Animation     PNG loader + (state,direction)→frames
   pomodoro/       PomodoroTimer              pure timer
   waybar/         WaybarStatus               JSON formatter
-  persona/        UserPersona                neutral, queen variant on feature branch
+  persona/        UserPersona                greetings and bianca account detection
   cli/            Cli, ControlSocket         argv parser + AF_UNIX daemon channel
 ```
 
 ## Branches
 
-- `master` — neutral persona, the supported main line.
-- `feature/queen-bianca-mode` — opt-in persona override that greets the user
-  as "Queen" when the system username is a Bianca-variant. Lives on its own
-  branch on purpose; not merged into master.
+- `master` is the supported main line. The standard build recognizes the `bianca` account.
+- The `aymm-queen` variant also uses royal greetings for certain nicknames.
 
 ## License
 

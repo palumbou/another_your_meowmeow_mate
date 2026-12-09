@@ -2,6 +2,8 @@
 
 #include <string>
 #include <string_view>
+#include <sys/types.h>
+#include <vector>
 
 namespace aymm {
 
@@ -25,6 +27,7 @@ public:
 private:
     bool enabled_     = true;
     bool warned_once_ = false;
+    std::vector<pid_t> children_;
 };
 
 } // namespace aymm

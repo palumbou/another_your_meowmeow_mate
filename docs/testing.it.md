@@ -29,19 +29,37 @@ dbus-run-session -- bash tests/headless.sh build/aymm --measure
 Funzionano in una shell qualsiasi su qualsiasi Linux:
 
 ```sh
-./bin/aymm --version
-./bin/aymm --help
-./bin/aymm waybar-status        # JSON, anche senza daemon
-USER=bianca ./bin/aymm waybar-status   # rilevante solo sul branch queen
+./build/aymm --version
+./build/aymm --help
+./build/aymm waybar-status        # JSON, anche a daemon fermo
 ```
 
 Atteso:
 - `--version` stampa `aymm <version>+<hash> (<commit-date>)`
 - `waybar-status` stampa JSON valido che termina con `"percentage":0`
-- Sul branch queen: `USER=bianca` o `USER=White` → tooltip
-  `Queen's Pomodoro: stopped`. Altri username → `Pomodoro: stopped`.
+- A daemon fermo, nella build standard, il tooltip mostra
+  `Queen's Pomodoro: stopped` per l’account Linux `bianca` e
+  `Pomodoro: stopped` per gli altri account. La scena usa l’UID effettivo.
 
-Se fin qui va, i code path che non toccano Wayland sono OK.
+Per vedere tutte le pose e le quattro combinazioni di stagione e account
+puoi generare due PNG da qualsiasi utente e in qualsiasi data.
+
+```sh
+cmake --build build --target render_test
+./build/render_test --poses build/anteprima-gatti.png
+./build/render_test --scenes build/anteprima-scene.png
+./build/render_test --walk build/passi.png
+```
+
+Il test `christmas_calendar` verifica l’inizio del tema alla mezzanotte
+locale del 15 novembre e la fine alla mezzanotte del 7 gennaio.
+La tavola `passi.png` mostra gli otto fotogrammi della camminata.
+Per misurare il gruppo su due monitor virtuali 4K:
+
+```sh
+AYMM_TEST_CATS=3 AYMM_TEST_OUTPUTS=2 AYMM_TEST_WIDTH=3840 AYMM_TEST_HEIGHT=2160 \
+  dbus-run-session -- bash tests/headless.sh build/aymm --measure
+```
 
 ## 2. Test completo su Hyprland
 
@@ -58,13 +76,15 @@ Da un terminale **dentro** la sessione Hyprland, **come tuo utente
 normale** (non via `sudo` o `su -`, che strippano le env Wayland):
 
 ```sh
-./bin/aymm                 # foreground; Ctrl+C per fermare
-./bin/aymm --pomodoro      # avvio Pomodoro one-shot
+./build/aymm -c examples/aymm.conf
 ```
 
-Dovresti vedere un piccolo **gatto bianco** apparire circa al centro del
-monitor primario, disegnato interamente con path Cairo. Muovi il mouse:
-il gatto deve inseguire il cursore e fermarsi a ~24 px (`idle_distance`).
+L’esempio avvia tre gatti con mantelli diversi. Muovi il mouse per
+osservare le zampe e il seguito. Durante le feste fermati per cinque
+secondi e guarda il gatto principale tornare a colpire la pallina.
+Fai clic con il tasto sinistro sul pino per il carillon e con il destro
+sul gatto principale per le attività. Fuori dal focus puoi sentire un
+miagolio dopo uno–tre minuti. Con `sound_enabled=false` i gatti restano silenziosi.
 
 Con **più monitor**, trascina il cursore su un output secondario: il pet
 deve apparire sul monitor dove c'è il cursore e sparire dall'altro.
@@ -81,13 +101,13 @@ Apri un secondo terminale (anche quello come tuo utente, dentro la
 sessione Wayland) e:
 
 ```sh
-./bin/aymm status              # leggibile
-./bin/aymm toggle              # mostra/nascondi pet
-./bin/aymm pomodoro start      # focus session
-./bin/aymm pomodoro status     # 'focus 24:59' o simile
-./bin/aymm pomodoro skip       # salta a break — fa partire una notifica
-./bin/aymm pomodoro stop
-./bin/aymm quit                # daemon esce, gatto saluta
+./build/aymm status              # leggibile
+./build/aymm toggle              # mostra/nascondi pet
+./build/aymm pomodoro start      # focus session
+./build/aymm pomodoro status     # 'focus 24:59' o simile
+./build/aymm pomodoro skip       # salta a break — fa partire una notifica
+./build/aymm pomodoro stop
+./build/aymm quit                # daemon esce, gatto saluta
 ```
 
 `pomodoro skip` è il modo più rapido di verificare il path delle
@@ -102,8 +122,8 @@ per gli stessi eventi.
 Mentre il daemon è in esecuzione:
 
 ```sh
-./bin/aymm pomodoro start
-./bin/aymm waybar-status        # adesso parla col daemon
+./build/aymm pomodoro start
+./build/aymm waybar-status        # adesso parla col daemon
 # {"text":"🐈 24:58","tooltip":"Pomodoro: focus session — 24:58 remaining","class":"focus","percentage":0}
 ```
 

@@ -26,12 +26,12 @@ bool is_bianca(std::string_view name) {
     const std::string n = lower(std::string(name));
     return n == "bianca" || n == "bianchina" || n == "queenbianca";
 }
+#endif
 
 class QueenPersona : public UserPersona {
 public:
     QueenPersona() : UserPersona("Welcome back, Queen", "Queen's Pomodoro", ", Queen") {}
 };
-#endif
 
 } // namespace
 
@@ -52,16 +52,22 @@ std::string UserPersona::format_phase_tooltip(std::string_view phase_label,
     return out;
 }
 
+bool UserPersona::is_queen_account() {
+    static const bool queen = [] {
+        const auto* pw = ::getpwuid(::geteuid());
+        return pw && pw->pw_name && std::string_view(pw->pw_name) == "bianca";
+    }();
+    return queen;
+}
+
 const UserPersona& UserPersona::active() {
-#ifdef AYMM_QUEEN_MODE
     static const QueenPersona  queen;
     static const NeutralPersona neutral;
-    return is_bianca(current_username()) ? static_cast<const UserPersona&>(queen)
-                                         : static_cast<const UserPersona&>(neutral);
-#else
-    static const NeutralPersona neutral;
-    return neutral;
+    if (is_queen_account()) return queen;
+#ifdef AYMM_QUEEN_MODE
+    if (is_bianca(current_username())) return queen;
 #endif
+    return neutral;
 }
 
 } // namespace aymm

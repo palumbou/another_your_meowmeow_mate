@@ -12,6 +12,9 @@
 #include "aymm/NullCursorProvider.hpp"
 #include "aymm/OverlaySurface.hpp"
 #include "aymm/Pet.hpp"
+#include "aymm/PetScene.hpp"
+#include "aymm/ProceduralCat.hpp"
+#include "aymm/SoundPlayer.hpp"
 #include "aymm/PomodoroBehavior.hpp"
 #include "aymm/PomodoroTimer.hpp"
 #include "aymm/SpeechBubble.hpp"
@@ -19,6 +22,8 @@
 
 #include <memory>
 #include <optional>
+#include <random>
+#include <vector>
 
 namespace aymm {
 
@@ -36,6 +41,11 @@ public:
 
 private:
     void on_tick();
+    void update_season();
+    void update_input();
+    bool update_companions(bool initialize = false);
+    bool focus() const;
+    bool plays_at_tree() const;
     void draw(cairo_t* cr, int w, int h, int origin_x, int origin_y);
     void draw_action(cairo_t* cr);
     void on_pomodoro_phase_changed(PomodoroPhase from, PomodoroPhase to);
@@ -48,8 +58,8 @@ private:
     AppOptions              opts_;
     PomodoroTimer           pomodoro_;
     PomodoroPhase           last_pomodoro_phase_ = PomodoroPhase::Stopped;
-    PomodoroBehavior        pomodoro_behavior_;
     Pet                     pet_;
+    PomodoroBehavior        pomodoro_behavior_;
     std::unique_ptr<CursorProvider> cursor_;
     EvdevCursorProvider*    evdev_ = nullptr;        // non-owning, when active
     std::unique_ptr<CursorChaseBehavior> chase_;
@@ -62,6 +72,15 @@ private:
     ActionState             action_;
     int                     last_region_gx_ = -10000, last_region_gy_ = -10000;
     bool                    pet_visible_ = true;
+    struct Companion { Pet pet; CatRenderer art; };
+    std::vector<Companion>  companions_;
+    CatRenderer             main_art_{4.0, coats.front()};
+    std::minstd_rand        random_{std::random_device{}()};
+    SoundPlayer             sound_;
+    Pet::Clock::time_point  next_meow_{};
+    PetScene                scene_{};
+    std::optional<ChristmasTree> tree_;
+    std::optional<std::chrono::sys_time<std::chrono::minutes>> scene_minute_;
     std::optional<PomodoroTimer::TimePoint> quit_at_;
 };
 

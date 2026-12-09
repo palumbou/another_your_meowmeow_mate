@@ -27,6 +27,9 @@ struct Config {
     std::string  monitor                    = "auto";
     int          surface_size               = 256;
 
+    int          cat_count                  = 1;
+    bool         sound_enabled              = true;
+
     bool         enable_waybar_status       = true;
 
     bool         enable_pomodoro            = false;

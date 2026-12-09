@@ -97,7 +97,7 @@ struct OverlaySurface::OutputSurface {
     double pointer_y = 0;
 
     // Last input region we committed, so we can skip redundant updates.
-    int last_region_x = -1, last_region_y = -1, last_region_size = -1;
+    OverlaySurface::InputRegions last_regions{};
 };
 
 struct OverlaySurface::Impl {
@@ -444,40 +444,35 @@ OverlaySurface::~OverlaySurface() {
     if (impl_->display) wl_display_disconnect(impl_->display);
 }
 
-void OverlaySurface::set_cat_region(int gx, int gy, int size_px) {
+void OverlaySurface::set_input_regions(const InputRegions& regions) {
     if (!impl_->compositor) return;
-    const int half = size_px / 2;
     for (auto& o : impl_->outputs) {
         if (!o->configured || !o->surface) continue;
-
-        // Cat center in this output's local coords.
-        const int lx = gx - o->origin_x;
-        const int ly = gy - o->origin_y;
-        const bool on_output = size_px > 0 &&
-            lx + half >= 0 && lx - half < o->width &&
-            ly + half >= 0 && ly - half < o->height;
-
-        int rx = -1, ry = -1, rs = -1;
-        if (on_output) {
-            rx = std::max(0, lx - half);
-            ry = std::max(0, ly - half);
-            rs = size_px;
+        InputRegions local{};
+        for (size_t i = 0; i < regions.size(); ++i) {
+            const Rect r = regions[i];
+            const int x = std::max(0, r.x - o->origin_x);
+            const int y = std::max(0, r.y - o->origin_y);
+            const int w = std::min(o->width, r.x + r.w - o->origin_x) - x;
+            const int h = std::min(o->height, r.y + r.h - o->origin_y) - y;
+            if (w > 0 && h > 0) local[i] = {x, y, w, h};
         }
-        // Skip if region unchanged.
-        if (rx == o->last_region_x && ry == o->last_region_y && rs == o->last_region_size) {
-            continue;
-        }
-        o->last_region_x = rx;
-        o->last_region_y = ry;
-        o->last_region_size = rs;
-
+        if (local == o->last_regions) continue;
+        o->last_regions = local;
         wl_region* region = wl_compositor_create_region(impl_->compositor);
-        if (on_output) wl_region_add(region, rx, ry, rs, rs);
+        for (const Rect r : local)
+            if (r.w) wl_region_add(region, r.x, r.y, r.w, r.h);
         wl_surface_set_input_region(o->surface, region);
         wl_region_destroy(region);
-        // The surface commit happens during the next render — no need to
-        // force one here.
     }
+}
+
+Rect OverlaySurface::output_at(double x, double y) const {
+    for (const auto& o : impl_->outputs) {
+        const Rect r{o->origin_x, o->origin_y, o->width, o->height};
+        if (o->configured && r.contains(x, y)) return r;
+    }
+    return {};
 }
 
 bool OverlaySurface::connect(const Config& cfg, std::string& err) {

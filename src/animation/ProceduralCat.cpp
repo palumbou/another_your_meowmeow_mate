@@ -1,13 +1,15 @@
 #include "aymm/ProceduralCat.hpp"
+#include "Illustration.hpp"
 
 #include <cairo/cairo.h>
+#include <algorithm>
 #include <cmath>
 
 namespace aymm {
 
 namespace {
 
-constexpr double kPi = 3.14159265358979323846;
+using namespace illustration;
 
 // Default art faces EAST (head on +x). Mirror for any direction whose
 // horizontal component is negative — that is W, NW, SW. Pure N/S keep the
@@ -16,469 +18,313 @@ bool faces_west(Direction d) {
     return d == Direction::W || d == Direction::NW || d == Direction::SW;
 }
 
-void path_ellipse(cairo_t* cr, double cx, double cy, double rx, double ry) {
-    cairo_save(cr);
-    cairo_translate(cr, cx, cy);
-    cairo_scale(cr, rx, ry);
-    cairo_arc(cr, 0, 0, 1, 0, 2 * kPi);
-    cairo_restore(cr);
-}
-
-// All routines assume an east-facing cat: head at +x ~+8, body centered,
-// tail at -x ~-9. The caller does the horizontal flip for west.
-
-void fill_body_and_head(cairo_t* cr) {
-    cairo_set_source_rgba(cr, 0.96, 0.96, 0.96, 1.0);
-    path_ellipse(cr, 0, 4, 9, 6);
-    cairo_fill_preserve(cr);
-    cairo_set_source_rgba(cr, 0.30, 0.30, 0.30, 0.85);
-    cairo_set_line_width(cr, 0.6);
-    cairo_stroke(cr);
-
-    cairo_set_source_rgba(cr, 0.96, 0.96, 0.96, 1.0);
-    cairo_arc(cr, 8, -2, 5.5, 0, 2 * kPi);
-    cairo_fill_preserve(cr);
-    cairo_set_source_rgba(cr, 0.30, 0.30, 0.30, 0.85);
-    cairo_stroke(cr);
-}
-
-void draw_ears(cairo_t* cr) {
-    cairo_set_source_rgba(cr, 0.96, 0.96, 0.96, 1.0);
-    // Right ear (front)
-    cairo_move_to(cr, 12, -5);
-    cairo_line_to(cr, 11, -10);
-    cairo_line_to(cr, 8,  -4);
+// One three-quarter face for all poses. Keeping the eyes and ear markings in
+// head coordinates makes them follow the nod of a stride or the sleeping tilt.
+void draw_head(cairo_t* cr, bool eyes_closed, bool santa_hat, Coat coat) {
+    const auto [fur, shade] = coat;
+    cairo_move_to(cr, -6.3, -1.7);
+    cairo_curve_to(cr, -7.0, -4.4, -7.3, -8.6, -6.4, -8.9);
+    cairo_curve_to(cr, -5.7, -9.1, -3.2, -7.0, -2.0, -5.9);
+    cairo_curve_to(cr, -0.5, -6.4, 1.0, -6.3, 2.3, -6.0);
+    cairo_curve_to(cr, 4.2, -7.8, 5.7, -9.0, 6.3, -8.6);
+    cairo_curve_to(cr, 7.0, -7.8, 6.4, -4.1, 6.0, -2.7);
+    cairo_curve_to(cr, 6.8, -1.3, 6.9, -0.3, 6.7, 0.8);
+    cairo_line_to(cr, 7.5, 1.6);
+    cairo_line_to(cr, 6.5, 1.9);
+    cairo_line_to(cr, 7.1, 2.7);
+    cairo_curve_to(cr, 4.4, 5.7, -2.4, 6.5, -5.6, 3.8);
+    cairo_line_to(cr, -7.2, 3.2);
+    cairo_line_to(cr, -6.2, 2.4);
+    cairo_line_to(cr, -7.8, 1.7);
+    cairo_curve_to(cr, -7.0, 1.3, -6.8, 1.0, -6.5, 0.6);
     cairo_close_path(cr);
-    cairo_fill(cr);
-    // Left ear (back)
-    cairo_move_to(cr, 8,  -7);
-    cairo_line_to(cr, 5, -10);
-    cairo_line_to(cr, 4,  -4);
-    cairo_close_path(cr);
-    cairo_fill(cr);
+    outline(cr, fur);
 
-    cairo_set_source_rgba(cr, 0.95, 0.65, 0.70, 0.9);
-    cairo_move_to(cr, 11, -6);
-    cairo_line_to(cr, 10, -8);
-    cairo_line_to(cr,  9, -5);
+    cairo_move_to(cr, -5.9, -7.6);
+    cairo_curve_to(cr, -5.2, -7.3, -3.9, -6.0, -3.3, -5.3);
+    cairo_curve_to(cr, -4.4, -5.0, -5.0, -4.3, -5.7, -3.7);
     cairo_close_path(cr);
-    cairo_fill(cr);
-    cairo_move_to(cr, 7, -6);
-    cairo_line_to(cr, 6, -8);
-    cairo_line_to(cr, 5, -5);
+    cairo_move_to(cr, 5.7, -7.4);
+    cairo_curve_to(cr, 5.9, -6.8, 5.6, -5.3, 5.3, -4.4);
+    cairo_line_to(cr, 3.4, -5.3);
     cairo_close_path(cr);
-    cairo_fill(cr);
-}
+    fill(cr, pink);
 
-void draw_face(cairo_t* cr, PetState s) {
-    // Eyes: white sclera + dark pupil + small highlight.
-    if (s == PetState::Sleep) {
-        cairo_set_source_rgba(cr, 0.10, 0.10, 0.10, 1.0);
-        cairo_set_line_width(cr, 0.8);
-        cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
-        cairo_move_to(cr, 5.5, -2.5); cairo_line_to(cr, 7.5, -2.5);
-        cairo_stroke(cr);
-        cairo_move_to(cr, 8.5, -2.5); cairo_line_to(cr, 10.5, -2.5);
-        cairo_stroke(cr);
-    } else {
-        const bool wide = (s == PetState::Wake);
-        const double sclera_r = wide ? 1.7 : 1.4;
-        const double pupil_r  = wide ? 0.8 : 0.7;
-        const struct { double x, y; } eyes[] = { {6, -2.5}, {10, -2.5} };
-        for (const auto& e : eyes) {
-            // Sclera
-            cairo_set_source_rgba(cr, 1.0, 1.0, 1.0, 1.0);
-            cairo_arc(cr, e.x, e.y, sclera_r, 0, 2 * kPi);
-            cairo_fill_preserve(cr);
-            cairo_set_source_rgba(cr, 0.20, 0.20, 0.20, 0.9);
-            cairo_set_line_width(cr, 0.3);
-            cairo_stroke(cr);
-            // Pupil — slightly off-center toward the front (forward gaze).
-            cairo_set_source_rgba(cr, 0.05, 0.05, 0.10, 1.0);
-            cairo_arc(cr, e.x + 0.3, e.y, pupil_r, 0, 2 * kPi);
-            cairo_fill(cr);
-            // Tiny specular highlight.
-            cairo_set_source_rgba(cr, 1.0, 1.0, 1.0, 0.95);
-            cairo_arc(cr, e.x + 0.55, e.y - 0.4, pupil_r * 0.35, 0, 2 * kPi);
-            cairo_fill(cr);
+    // The cheek shadow and forehead markings follow the coat.
+    cairo_move_to(cr, -6.3, 2.0);
+    cairo_curve_to(cr, -4.9, 4.2, -2.0, 4.9, 1.6, 4.7);
+    cairo_curve_to(cr, -1.1, 5.7, -4.7, 5.0, -5.8, 3.5);
+    cairo_line_to(cr, -6.6, 3.2);
+    cairo_line_to(cr, -5.6, 2.6);
+    cairo_close_path(cr);
+    fill(cr, shade);
+    cairo_move_to(cr, -2.1, -5.6);
+    cairo_curve_to(cr, -1.6, -4.6, -0.9, -4.0, 0.0, -3.8);
+    cairo_line_to(cr, -0.8, -5.7);
+    cairo_close_path(cr);
+    cairo_move_to(cr, 0.2, -5.7);
+    cairo_line_to(cr, 1.2, -4.45);
+    cairo_line_to(cr, 1.2, -5.65);
+    cairo_close_path(cr);
+    fill(cr, shade);
+
+    oval(cr, -4.1, 1.45, 1.35, 0.64, 0xf6d5d0);
+    oval(cr, 5.2, 1.25, 0.93, 0.53, 0xf6d5d0);
+    for (double x : {-2.15, 3.70}) {
+        if (eyes_closed) {
+            cairo_move_to(cr, x - 1.35, -0.72);
+            cairo_curve_to(cr, x - 0.64, 0.20, x + 0.28, 0.38, x + 1.10, -0.55);
+            stroke(cr, ink, 0.48);
+        } else {
+            oval(cr, x, -0.76, 1.45, 1.91, ink);
+            oval(cr, x + 0.06, -0.55, 1.09, 1.48, 0x83c8c0);
+            oval(cr, x + 0.22, -1.05, 0.72, 1.16, 0x323845);
+            oval(cr, x - 0.34, -1.72, 0.47, 0.43, 0xffffff);
         }
     }
-
-    // Nose
-    cairo_set_source_rgba(cr, 0.95, 0.55, 0.60, 1.0);
-    cairo_move_to(cr, 7.4,  0.2);
-    cairo_line_to(cr, 8.6,  0.2);
-    cairo_line_to(cr, 8.0,  1.2);
+    cairo_move_to(cr, 0.20, 1.05);
+    cairo_curve_to(cr, 0.38, 0.57, 2.02, 0.51, 2.12, 0.98);
+    cairo_curve_to(cr, 2.17, 1.27, 1.49, 1.85, 1.22, 1.91);
     cairo_close_path(cr);
-    cairo_fill(cr);
+    fill(cr, 0xbd7882);
+    cairo_move_to(cr, 1.24, 1.9);
+    cairo_curve_to(cr, 1.2, 2.73, 0.30, 2.93, -0.21, 2.40);
+    cairo_move_to(cr, 1.24, 2.03);
+    cairo_curve_to(cr, 1.64, 2.61, 2.18, 2.65, 2.62, 2.15);
+    stroke(cr, ink, 0.25);
 
-    // Mouth — small "w" tucked under the nose.
-    cairo_set_source_rgba(cr, 0.20, 0.20, 0.20, 0.9);
-    cairo_set_line_width(cr, 0.5);
-    cairo_move_to(cr, 8.0, 1.5);
-    cairo_curve_to(cr, 7.5, 2.2, 7.0, 2.2, 6.5, 1.5);
-    cairo_stroke(cr);
-    cairo_move_to(cr, 8.0, 1.5);
-    cairo_curve_to(cr, 8.5, 2.2, 9.0, 2.2, 9.5, 1.5);
-    cairo_stroke(cr);
-
-    // Whiskers — fan out to the right of the head.
-    cairo_set_line_width(cr, 0.35);
-    cairo_set_source_rgba(cr, 0.30, 0.30, 0.30, 0.75);
-    for (int i = -1; i <= 1; ++i) {
-        cairo_move_to(cr, 10.5, 0.5 + i * 0.6);
-        cairo_line_to(cr, 13.5, 0.0 + i * 1.1);
+    for (int side : {-1, 1}) {
+        cairo_move_to(cr, side * 4.95, 1.95);
+        cairo_curve_to(cr, side * 6.2, 1.45, side * 7.6, 1.3, side * 8.6, 1.55);
+        cairo_move_to(cr, side * 5.1, 2.5);
+        cairo_curve_to(cr, side * 6.2, 2.47, side * 7.5, 2.87, side * 8.15, 3.32);
     }
-    cairo_stroke(cr);
-}
+    stroke(cr, 0x8c7d88, 0.24);
 
-void draw_tail(cairo_t* cr, int frame, PetState s) {
-    cairo_set_source_rgba(cr, 0.96, 0.96, 0.96, 1.0);
-    cairo_set_line_width(cr, 2.6);
-    cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
-
-    const double wag = (s == PetState::Sleep) ? 0.0
-                     : std::sin(frame * 0.45) * 2.5;
-    // Tail off the back (-x) of the body, curling up.
-    cairo_move_to(cr, -9, 4);
-    cairo_curve_to(cr, -13, 1, -14, -3 + wag, -11, -7 + wag);
-    cairo_stroke(cr);
-    cairo_set_source_rgba(cr, 0.30, 0.30, 0.30, 0.6);
-    cairo_set_line_width(cr, 0.6);
-    cairo_move_to(cr, -9, 4);
-    cairo_curve_to(cr, -13, 1, -14, -3 + wag, -11, -7 + wag);
-    cairo_stroke(cr);
-}
-
-void draw_legs(cairo_t* cr, PetState s, int frame) {
-    cairo_set_source_rgba(cr, 0.96, 0.96, 0.96, 1.0);
-    cairo_set_line_width(cr, 3.0);
-    cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
-
-    // Anchor legs INSIDE the body so they look attached, not pinned. Body
-    // bottom is around y=10 so we start at y=7 (well inside) and finish at
-    // the ground. The thicker line (3.0) covers the join.
-    if (s == PetState::Run) {
-        const int phase = frame % 2;
-        const double a = phase ?  2.0 : -2.0;
-        const double b = phase ? -2.0 :  2.0;
-        // Front legs
-        cairo_move_to(cr, 6, 7); cairo_line_to(cr, 6 + a, 13.5); cairo_stroke(cr);
-        cairo_move_to(cr, 3, 7); cairo_line_to(cr, 3 + b, 13.5); cairo_stroke(cr);
-        // Back legs
-        cairo_move_to(cr, -4, 7); cairo_line_to(cr, -4 + a, 13.5); cairo_stroke(cr);
-        cairo_move_to(cr, -7, 7); cairo_line_to(cr, -7 + b, 13.5); cairo_stroke(cr);
-    } else {
-        cairo_move_to(cr,  6, 7); cairo_line_to(cr,  6, 13.0); cairo_stroke(cr);
-        cairo_move_to(cr,  3, 7); cairo_line_to(cr,  3, 13.0); cairo_stroke(cr);
-        cairo_move_to(cr, -4, 7); cairo_line_to(cr, -4, 13.0); cairo_stroke(cr);
-        cairo_move_to(cr, -7, 7); cairo_line_to(cr, -7, 13.0); cairo_stroke(cr);
-    }
-
-    // Tiny dark paws so the legs read as feet, not just sticks.
-    cairo_set_source_rgba(cr, 0.30, 0.30, 0.30, 0.85);
-    const double pawX[] = { 6, 3, -4, -7 };
-    for (double px : pawX) {
-        cairo_arc(cr, px, 13.5, 0.9, 0, 2 * kPi);
-        cairo_fill(cr);
-    }
-}
-
-void draw_zzz(cairo_t* cr, int frame) {
-    cairo_set_source_rgba(cr, 0.30, 0.50, 0.95, 0.85);
-    cairo_select_font_face(cr, "sans-serif", CAIRO_FONT_SLANT_ITALIC, CAIRO_FONT_WEIGHT_BOLD);
-    cairo_set_font_size(cr, 7);
-    const double bob = std::sin(frame * 0.25) * 0.6;
-    // Z's float up and to the right of the curled cat.
-    cairo_move_to(cr, 6, -10 + bob);
-    cairo_show_text(cr, "Z");
-    cairo_set_font_size(cr, 5);
-    cairo_move_to(cr, 11, -6 + bob);
-    cairo_show_text(cr, "z");
-    cairo_set_font_size(cr, 3.5);
-    cairo_move_to(cr, 14, -3 + bob);
-    cairo_show_text(cr, "z");
-}
-
-// Curled-up cat in a basket. The cat is drawn as a series of overlapping
-// shapes: an oval body curled into a near-circle, a head tucked against the
-// flank, and the tail wrapped around the front. The basket is a woven
-// half-ellipse the cat sits in.
-void draw_basket_and_curled_cat(cairo_t* cr, int frame) {
-    // Soft floor shadow under the basket — sells the "object on a surface"
-    // perception and visually anchors the basket to the screen.
-    cairo_save(cr);
-    cairo_translate(cr, 0, 17);
-    cairo_scale(cr, 1.0, 0.35);
-    cairo_set_source_rgba(cr, 0.0, 0.0, 0.0, 0.22);
-    cairo_arc(cr, 0, 0, 18, 0, 2 * kPi);
-    cairo_fill(cr);
-    cairo_restore(cr);
-
-    // ---- Basket (back half drawn first so it sits behind the cat) -----------
-    // Back rim — warm wood with a darker shadow at the very back so the
-    // basket reads as concave (the rim is closer to us than the bottom).
-    cairo_set_source_rgba(cr, 0.50, 0.34, 0.20, 1.0);
-    cairo_save(cr);
-    cairo_translate(cr, 0, 8);
-    cairo_scale(cr, 1.0, 0.5);
-    cairo_arc(cr, 0, 0, 16, kPi, 2 * kPi);
-    cairo_restore(cr);
-    cairo_fill_preserve(cr);
-    cairo_set_source_rgba(cr, 0.28, 0.18, 0.08, 0.95);
-    cairo_set_line_width(cr, 0.7);
-    cairo_stroke(cr);
-
-    // Subtle weave on the back rim (a few thin diagonal strokes peeking out
-    // above the cat's back).
-    cairo_set_source_rgba(cr, 0.36, 0.22, 0.10, 0.55);
-    cairo_set_line_width(cr, 0.4);
-    for (int i = -3; i <= 3; ++i) {
-        const double x = i * 4.0;
-        cairo_move_to(cr, x - 1.2, 4.5);
-        cairo_line_to(cr, x + 1.2, 8.0);
-        cairo_stroke(cr);
-    }
-
-    // Cosy pink cushion peeking inside the basket, behind the cat's back.
-    // Brighter and slightly larger than v1 so the pink really pops.
-    cairo_set_source_rgba(cr, 0.96, 0.62, 0.72, 1.0);
-    cairo_save(cr);
-    cairo_translate(cr, 0, 7);
-    cairo_scale(cr, 1.05, 0.5);
-    cairo_arc(cr, 0, 0, 14.5, kPi, 2 * kPi);
-    cairo_restore(cr);
-    cairo_fill_preserve(cr);
-    cairo_set_source_rgba(cr, 0.70, 0.32, 0.42, 0.9);
-    cairo_set_line_width(cr, 0.5);
-    cairo_stroke(cr);
-    // Plump highlight along the top of the cushion to give it volume.
-    cairo_set_source_rgba(cr, 1.00, 0.85, 0.90, 0.85);
-    cairo_set_line_width(cr, 0.6);
-    cairo_save(cr);
-    cairo_translate(cr, 0, 5.5);
-    cairo_scale(cr, 1.0, 0.45);
-    cairo_arc(cr, 0, 0, 13.0, kPi + 0.2, 2 * kPi - 0.2);
-    cairo_restore(cr);
-    cairo_stroke(cr);
-    // Stitches across the cushion — a row of short pink dashes.
-    cairo_set_source_rgba(cr, 0.65, 0.25, 0.40, 0.95);
-    cairo_set_line_width(cr, 0.45);
-    cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
-    for (int i = -3; i <= 3; ++i) {
-        const double x = i * 3.2;
-        cairo_move_to(cr, x - 0.7, 6.0);
-        cairo_line_to(cr, x + 0.7, 6.0);
-        cairo_stroke(cr);
-    }
-
-    // ---- Cat curled in a near-circle ---------------------------------------
-    cairo_set_source_rgba(cr, 0.96, 0.96, 0.96, 1.0);
-    // Curled body — a slightly squashed circle.
-    path_ellipse(cr, 0, 4, 11, 7);
-    cairo_fill_preserve(cr);
-    cairo_set_source_rgba(cr, 0.30, 0.30, 0.30, 0.7);
-    cairo_set_line_width(cr, 0.6);
-    cairo_stroke(cr);
-
-    // Head tucked into the side of the body.
-    cairo_set_source_rgba(cr, 0.96, 0.96, 0.96, 1.0);
-    cairo_arc(cr, -7, 4, 4.5, 0, 2 * kPi);
-    cairo_fill_preserve(cr);
-    cairo_set_source_rgba(cr, 0.30, 0.30, 0.30, 0.7);
-    cairo_stroke(cr);
-
-    // One ear poking up, the other folded.
-    cairo_set_source_rgba(cr, 0.96, 0.96, 0.96, 1.0);
-    cairo_move_to(cr, -10, 1);
-    cairo_line_to(cr, -9, -3);
-    cairo_line_to(cr, -7, 1);
-    cairo_close_path(cr);
-    cairo_fill(cr);
-    cairo_set_source_rgba(cr, 0.95, 0.65, 0.70, 0.8);
-    cairo_move_to(cr, -9, 0);
-    cairo_line_to(cr, -8.5, -2);
-    cairo_line_to(cr, -7.5, 0);
-    cairo_close_path(cr);
-    cairo_fill(cr);
-
-    // Closed eye — single short curved line on the visible side of the head.
-    cairo_set_source_rgba(cr, 0.10, 0.10, 0.10, 1.0);
-    cairo_set_line_width(cr, 0.7);
-    cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
-    cairo_move_to(cr, -7.5, 4.0);
-    cairo_curve_to(cr, -7.0, 4.6, -5.5, 4.6, -5.0, 4.0);
-    cairo_stroke(cr);
-
-    // Tail wrapped around the front of the body — comes from the back and
-    // curls up over the paws.
-    cairo_set_source_rgba(cr, 0.96, 0.96, 0.96, 1.0);
-    cairo_set_line_width(cr, 2.6);
-    cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
-    cairo_move_to(cr, 8, 6);
-    cairo_curve_to(cr, 11, 4, 11, 0, 7, -1);
-    cairo_curve_to(cr, 4, -1, 2, 2, 4, 4);
-    cairo_stroke(cr);
-
-    // A paw peeking under the chin.
-    cairo_set_source_rgba(cr, 0.96, 0.96, 0.96, 1.0);
-    cairo_arc(cr, -3, 9, 1.6, 0, 2 * kPi); cairo_fill(cr);
-    cairo_arc(cr, 0, 10, 1.6, 0, 2 * kPi); cairo_fill(cr);
-
-    // ---- Basket (front rim, drawn last so it overlaps the cat's belly) -----
-    // Linear gradient gives the front a subtle rim-light at the top.
-    {
-        cairo_pattern_t* grad = cairo_pattern_create_linear(0, 9, 0, 17);
-        cairo_pattern_add_color_stop_rgb(grad, 0.0, 0.78, 0.58, 0.36);  // top highlight
-        cairo_pattern_add_color_stop_rgb(grad, 1.0, 0.50, 0.34, 0.18);  // shadow at bottom
-        cairo_save(cr);
-        cairo_translate(cr, 0, 11);
-        cairo_scale(cr, 1.0, 0.6);
-        cairo_arc(cr, 0, 0, 16, 0, kPi);
-        cairo_restore(cr);
-        cairo_set_source(cr, grad);
-        cairo_fill_preserve(cr);
-        cairo_pattern_destroy(grad);
-    }
-    cairo_set_source_rgba(cr, 0.28, 0.18, 0.08, 0.95);
-    cairo_set_line_width(cr, 0.7);
-    cairo_stroke(cr);
-
-    // Crosshatch weave: alternating short strokes shifted up/down so the
-    // grid actually reads as a basket weave instead of bare verticals.
-    cairo_set_source_rgba(cr, 0.33, 0.20, 0.09, 0.85);
-    cairo_set_line_width(cr, 0.6);
-    for (int i = -3; i <= 3; ++i) {
-        const double x = i * 4.0;
-        // vertical strands
-        cairo_move_to(cr, x, 11.2);
-        cairo_line_to(cr, x, 16.0);
-        cairo_stroke(cr);
-    }
-    // horizontal weave (two staggered rows)
-    cairo_set_source_rgba(cr, 0.42, 0.27, 0.12, 0.85);
-    cairo_set_line_width(cr, 0.55);
-    for (int i = -3; i <= 3; ++i) {
-        const double x = i * 4.0;
-        const double yo = (i & 1) ? 0.0 : 1.6;
-        cairo_move_to(cr, x - 1.6, 12.8 + yo);
-        cairo_line_to(cr, x + 1.6, 12.8 + yo);
-        cairo_stroke(cr);
-        cairo_move_to(cr, x - 1.6, 14.6 - yo);
-        cairo_line_to(cr, x + 1.6, 14.6 - yo);
-        cairo_stroke(cr);
-    }
-
-    // Two small handles on the sides, like a wicker basket.
-    cairo_set_source_rgba(cr, 0.36, 0.22, 0.10, 1.0);
-    cairo_set_line_width(cr, 1.0);
-    cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
-    cairo_move_to(cr, -16.0, 11.5);
-    cairo_curve_to(cr, -18.5, 11.5, -18.5, 14.5, -16.0, 14.5);
-    cairo_stroke(cr);
-    cairo_move_to(cr,  16.0, 11.5);
-    cairo_curve_to(cr,  18.5, 11.5,  18.5, 14.5,  16.0, 14.5);
-    cairo_stroke(cr);
-
-    // Top rim highlight — a thin bright line where the wood catches the light.
-    cairo_set_source_rgba(cr, 0.95, 0.85, 0.65, 0.55);
-    cairo_set_line_width(cr, 0.55);
-    cairo_save(cr);
-    cairo_translate(cr, 0, 11);
-    cairo_scale(cr, 1.0, 0.6);
-    cairo_arc(cr, 0, 0, 15.5, kPi + 0.15, 2 * kPi - 0.15);
-    cairo_restore(cr);
-    cairo_stroke(cr);
-
-    // ---- Pink ribbon trim hugging the top of the front rim ----------------
-    // A wide soft pink band sits over the join between the rim and the
-    // cushion, peeking out either side of the cat's belly.
-    cairo_set_source_rgba(cr, 0.96, 0.62, 0.72, 0.95);
-    cairo_set_line_width(cr, 1.4);
-    cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
-    cairo_save(cr);
-    cairo_translate(cr, 0, 11);
-    cairo_scale(cr, 1.0, 0.6);
-    cairo_arc(cr, 0, 0, 16.2, kPi + 0.1, 2 * kPi - 0.1);
-    cairo_restore(cr);
-    cairo_stroke(cr);
-    // Darker pink piping just below for contrast (gives the ribbon depth).
-    cairo_set_source_rgba(cr, 0.78, 0.40, 0.52, 0.9);
-    cairo_set_line_width(cr, 0.5);
-    cairo_save(cr);
-    cairo_translate(cr, 0, 11.7);
-    cairo_scale(cr, 1.0, 0.6);
-    cairo_arc(cr, 0, 0, 16.0, kPi + 0.15, 2 * kPi - 0.15);
-    cairo_restore(cr);
-    cairo_stroke(cr);
-
-    // ---- Three tiny pink hearts decorating the front rim ------------------
-    auto path_heart = [&](double cx, double cy, double r) {
-        // Two overlapping circular lobes + a triangle pointing down.
-        cairo_new_sub_path(cr);
-        cairo_arc(cr, cx - r * 0.55, cy - r * 0.30, r * 0.65, 0, 2 * kPi);
-        cairo_new_sub_path(cr);
-        cairo_arc(cr, cx + r * 0.55, cy - r * 0.30, r * 0.65, 0, 2 * kPi);
-        cairo_new_sub_path(cr);
-        cairo_move_to(cr, cx - r * 0.95, cy);
-        cairo_line_to(cr, cx + r * 0.95, cy);
-        cairo_line_to(cr, cx,            cy + r * 1.25);
+    if (santa_hat) {
+        cairo_move_to(cr, -5.3, -6.0);
+        cairo_curve_to(cr, -4.5, -12.6, -8.7, -11.3, -9.1, -7.65);
+        cairo_curve_to(cr, -9.75, -16.7, 0.1, -15.4, 3.8, -6.9);
         cairo_close_path(cr);
-    };
-    cairo_set_source_rgba(cr, 0.94, 0.40, 0.55, 1.0);
-    path_heart(-10.5, 14.2, 1.1); cairo_fill(cr);
-    path_heart( 10.5, 14.2, 1.1); cairo_fill(cr);
-    path_heart(  0.0, 15.3, 1.0); cairo_fill(cr);
-    // Tiny white sparkle on each heart.
-    cairo_set_source_rgba(cr, 1.0, 1.0, 1.0, 0.85);
-    cairo_arc(cr, -10.85, 13.85, 0.30, 0, 2 * kPi); cairo_fill(cr);
-    cairo_arc(cr,  10.15, 13.85, 0.30, 0, 2 * kPi); cairo_fill(cr);
-    cairo_arc(cr,  -0.35, 14.95, 0.27, 0, 2 * kPi); cairo_fill(cr);
+        outline(cr, 0xce4651, 0.45);
+        cairo_move_to(cr, -5.6, -6.9);
+        cairo_curve_to(cr, -3.2, -8.0, 0.5, -8.5, 3.7, -7.75);
+        cairo_curve_to(cr, 4.55, -7.45, 4.5, -6.2, 3.75, -5.95);
+        cairo_curve_to(cr, 0.4, -6.6, -2.95, -6.13, -5.35, -5.22);
+        cairo_curve_to(cr, -6.23, -5.34, -6.23, -6.45, -5.6, -6.9);
+        outline(cr, 0xfffaf4, 0.40);
+        path_ellipse(cr, -9.12, -7.85, 1.33, 1.4);
+        outline(cr, 0xfffaf4, 0.38);
+    }
+}
 
-    // ---- Pink bow tied to the front-center top of the basket --------------
-    // Knot, two loops, two ribbon tails. Sits just above the front rim,
-    // a touch off-center so it reads as a real ornament.
-    const double bx = 0.0, by = 10.6;
-    // Two loops
-    cairo_set_source_rgba(cr, 0.96, 0.55, 0.68, 1.0);
-    cairo_save(cr);
-    cairo_translate(cr, bx - 1.7, by);
-    cairo_rotate(cr, -0.35);
-    cairo_scale(cr, 1.0, 0.55);
-    cairo_arc(cr, 0, 0, 1.7, 0, 2 * kPi);
-    cairo_restore(cr);
-    cairo_fill(cr);
-    cairo_save(cr);
-    cairo_translate(cr, bx + 1.7, by);
-    cairo_rotate(cr,  0.35);
-    cairo_scale(cr, 1.0, 0.55);
-    cairo_arc(cr, 0, 0, 1.7, 0, 2 * kPi);
-    cairo_restore(cr);
-    cairo_fill(cr);
-    // Ribbon tails dangling down across the rim
-    cairo_set_source_rgba(cr, 0.96, 0.55, 0.68, 1.0);
-    cairo_move_to(cr, bx - 0.8, by + 0.5);
-    cairo_line_to(cr, bx - 1.6, by + 3.6);
-    cairo_line_to(cr, bx - 0.4, by + 3.4);
-    cairo_line_to(cr, bx - 0.0, by + 0.7);
-    cairo_close_path(cr);
-    cairo_fill(cr);
-    cairo_move_to(cr, bx + 0.8, by + 0.5);
-    cairo_line_to(cr, bx + 1.6, by + 3.6);
-    cairo_line_to(cr, bx + 0.4, by + 3.4);
-    cairo_line_to(cr, bx + 0.0, by + 0.7);
-    cairo_close_path(cr);
-    cairo_fill(cr);
-    // Central knot
-    cairo_set_source_rgba(cr, 0.78, 0.38, 0.50, 1.0);
-    cairo_arc(cr, bx, by, 0.85, 0, 2 * kPi);
-    cairo_fill(cr);
-    // Tiny knot highlight
-    cairo_set_source_rgba(cr, 1.0, 0.85, 0.92, 0.9);
-    cairo_arc(cr, bx - 0.25, by - 0.25, 0.30, 0, 2 * kPi);
-    cairo_fill(cr);
+void draw_tail(cairo_t* cr, double sweep, Coat coat) {
+    cairo_move_to(cr, -5.5, 6.7);
+    cairo_curve_to(cr, -11.8, 10.1, -15.1, 4.0, -12.2, 0.5 + sweep);
+    cairo_curve_to(cr, -10.1, -2.9 + sweep, -10.0, -4.5 + sweep, -11.4, -5.5 + sweep);
+    // Draw both edges from the same curve so the soft tail stays connected.
+    color(cr, ink);
+    cairo_set_line_width(cr, 3.65);
+    cairo_stroke_preserve(cr);
+    stroke(cr, coat.shade, 2.65);
+}
 
-    draw_zzz(cr, frame);
+void draw_leg(cairo_t* cr, double hip, double foot, double floor, bool far, Coat coat) {
+    cairo_move_to(cr, hip - 1.45, 5.6);
+    cairo_curve_to(cr, hip - 1.5, 8.2, foot - 1.4, floor - 1.75, foot - 1.55, floor - 0.5);
+    cairo_curve_to(cr, foot - 1.6, floor + 0.55, foot + 2.1, floor + 0.7, foot + 2.12, floor - 0.6);
+    cairo_curve_to(cr, foot + 2.12, floor - 1.2, foot + 1.5, floor - 1.5, foot + 1.0, floor - 1.6);
+    cairo_line_to(cr, hip + 1.65, 5.7);
+    color(cr, far ? coat.shade : coat.fur);
+    cairo_fill_preserve(cr);
+    stroke(cr, ink, 0.45);
+}
+
+// The hock folds forward and the foreleg folds back on the return stroke.
+void walking_leg(cairo_t* cr, double joint, double phase, bool hind, bool far, Coat coat) {
+    const double lift = std::max(0.0, std::sin(phase));
+    const double toe = joint - 4.0 * std::cos(phase);
+    const double floor = 11.6 - 3.2 * lift - (far ? 0.7 : 0.0);
+    const double knee = joint + (hind ? 2.2 : -1.2) + (hind ? 2.0 : -2.0) * lift;
+    cairo_move_to(cr, joint - 2.0, 3.3);
+    cairo_curve_to(cr, joint - 2.8, 5.2, knee - 1.1, 6.7, knee - 1.3, 7.5);
+    cairo_curve_to(cr, knee - 1.4, 8.3, toe - 1.4, floor - 1.6, toe - 1.3, floor - 0.6);
+    cairo_curve_to(cr, toe - 1.4, floor + 0.4, toe + 2.3, floor + 0.5, toe + 2.2, floor - 0.5);
+    cairo_curve_to(cr, toe + 2.1, floor - 1.4, toe + 1.2, floor - 1.6, toe + 0.5, floor - 1.5);
+    cairo_curve_to(cr, toe + 0.5, floor - 2.4, knee + 1.5, 8.2, knee + 1.6, 6.5);
+    cairo_line_to(cr, joint + 2.0, 3.9);
+    outline(cr, far ? coat.shade : coat.fur, 0.43);
+    if (!far) {
+        cairo_move_to(cr, toe + 0.6, floor - 0.1);
+        cairo_line_to(cr, toe + 0.4, floor - 0.55);
+        stroke(cr, coat.shade, 0.24);
+    }
+}
+
+void draw_walk(cairo_t* cr, int frame, bool turning, bool santa_hat, Coat coat) {
+    const double phase = (frame % 8) * (kPi / 4.0);
+    const double rise = 0.42 * std::cos(2 * phase);
+    walking_leg(cr, -5.7, phase + kPi, true, true, coat);
+    walking_leg(cr, 6.2, phase + 1.5 * kPi, false, true, coat);
+    cairo_save(cr);
+    cairo_translate(cr, 0, rise);
+    cairo_move_to(cr, -6.5, 2.8);
+    cairo_curve_to(cr, -11.9, 4.4, -15.1, 0.3, -15.1, -3.1);
+    cairo_curve_to(cr, -15.1, -5.4, -16.3, -6.5, -17.9, -6.0 + std::sin(phase));
+    color(cr, ink);
+    cairo_set_line_width(cr, 3.3);
+    cairo_stroke_preserve(cr);
+    stroke(cr, coat.shade, 2.35);
+    // Back, shoulder and chest form one contour beneath the cheek.
+    cairo_move_to(cr, -9.1, 3.4);
+    cairo_curve_to(cr, -9.7, -1.4, -5.8, -3.0, -2.2, -2.5);
+    cairo_curve_to(cr, 1.7, -2.2, 4.6, -2.7, 6.4, -5.3);
+    cairo_curve_to(cr, 9.0, -6.0, 11.4, -3.0, 10.1, 0.5);
+    cairo_curve_to(cr, 9.4, 4.4, 6.7, 6.4, 3.0, 6.2);
+    cairo_curve_to(cr, -0.5, 5.4, -2.2, 5.9, -4.1, 7.1);
+    cairo_curve_to(cr, -7.3, 8.4, -9.2, 6.0, -9.1, 3.4);
+    outline(cr, coat.fur);
+    cairo_move_to(cr, -8.3, 1.8);
+    cairo_curve_to(cr, -7.6, 0.0, -6.5, -0.5, -5.9, -0.4);
+    cairo_curve_to(cr, -6.6, 0.4, -6.7, 1.1, -6.8, 2.0);
+    cairo_close_path(cr);
+    cairo_move_to(cr, -5.8, -1.3);
+    cairo_curve_to(cr, -4.6, -1.8, -3.8, -1.9, -3.1, -1.8);
+    cairo_line_to(cr, -4.8, 0.1);
+    cairo_close_path(cr);
+    fill(cr, coat.shade);
+    cairo_restore(cr);
+    walking_leg(cr, -5.8, phase, true, false, coat);
+    walking_leg(cr, 6.4, phase + 0.5 * kPi, false, false, coat);
+    oval(cr, -5.8, 3.6, 2.4, 1.5, coat.fur);
+    oval(cr, 6.4, 3.6, 2.3, 1.6, coat.fur);
+    cairo_save(cr);
+    cairo_translate(cr, 7.7 + 0.35 * std::cos(phase), -3.7 + rise);
+    cairo_rotate(cr, turning ? -0.12 : 0.045 * std::sin(phase));
+    draw_head(cr, false, santa_hat, coat);
+    cairo_restore(cr);
+}
+
+void draw_awake_cat(cairo_t* cr, PetState state, int frame, bool santa_hat, Coat coat, double reach) {
+    const auto [fur, shade] = coat;
+    if (state == PetState::Run || state == PetState::DirectionChange) {
+        draw_walk(cr, frame, state == PetState::DirectionChange, santa_hat, coat);
+        return;
+    }
+    draw_tail(cr, 1.8 * std::sin(frame * 0.38), coat);
+    cairo_save(cr);
+    // A pear-shaped haunch and scalloped bib keep the seated profile distinct.
+    cairo_move_to(cr, -2.4, -2.5);
+    cairo_curve_to(cr, -6.8, -1.9, -10.2, 2.7, -9.1, 7.6);
+    cairo_curve_to(cr, -8.4, 11.1, -4.3, 11.5, -1.4, 10.6);
+    cairo_curve_to(cr, 1.5, 10.9, 5.7, 10.7, 6.9, 6.4);
+    cairo_curve_to(cr, 8.0, 2.2, 5.7, -1.9, 3.2, -2.7);
+    cairo_close_path(cr);
+    outline(cr, fur);
+    cairo_move_to(cr, -8.6, 5.3);
+    cairo_curve_to(cr, -8.4, 8.7, -6.1, 9.5, -3.8, 9.1);
+    cairo_curve_to(cr, -4.9, 7.9, -5.7, 6.5, -5.3, 5.4);
+    cairo_curve_to(cr, -3.1, 8.5, -1.1, 8.6, 0.2, 8.7);
+    cairo_curve_to(cr, -1.7, 11.4, -9.0, 11.5, -8.6, 5.3);
+    fill(cr, shade);
+    draw_leg(cr, 1.05, 1.4, 11.1, true, coat);
+    if (reach < 0) {
+        draw_leg(cr, 4.95, 5.4, 11.4, false, coat);
+    } else {
+        const double x = 7.4 + 5.3 * reach, y = 8.4 - 4.7 * reach;
+        cairo_move_to(cr, 3.7, 4.6);
+        cairo_curve_to(cr, 2.8, 10.6, x - 1.4, y + 2.5, x + 0.8, y + 1.0);
+        cairo_curve_to(cr, x + 2.3, y - 0.4, x + 0.6, y - 2.0, x - 0.6, y - 1.0);
+        cairo_curve_to(cr, x - 2.1, y + 0.2, 6.6, 6.0, 6.2, 4.4);
+        outline(cr, fur, 0.45);
+    }
+    path_ellipse(cr, -4.6, 10.35, 2.75, 1.05);
+    outline(cr, fur, 0.38);
+    cairo_restore(cr);
+
+    cairo_save(cr);
+    cairo_translate(cr, 2.5, -4.0);
+    if (state == PetState::Wake) cairo_rotate(cr, -0.10);
+    draw_head(cr, state == PetState::Idle && frame % 39 == 27, santa_hat, coat);
+    cairo_restore(cr);
+}
+
+void draw_basket_and_curled_cat(cairo_t* cr, int frame, bool santa_hat, Coat coat) {
+    const auto [fur, shade] = coat;
+    oval(cr, 0, 14.5, 15.6, 2.3, 0xb69b9b);
+    path_ellipse(cr, 0, 7.7, 16, 5.2);
+    outline(cr, 0xb77e67);
+    path_ellipse(cr, 0, 7.0, 15.0, 3.8);
+    outline(cr, 0xf6bdc2, 0.32);
+
+    cairo_save(cr);
+    const double breath = 0.24 * std::sin(frame * kPi / 8.0);
+    cairo_translate(cr, 0, breath);
+    path_ellipse(cr, 1.1, 3.9, 11.5, 7.15);
+    outline(cr, fur);
+    cairo_move_to(cr, 8.2, 1.25);
+    cairo_curve_to(cr, 13.1, 5.8, 9.2, 9.6, 2.1, 8.7);
+    cairo_curve_to(cr, 6.4, 8.0, 9.6, 6.1, 8.2, 1.25);
+    fill(cr, shade);
+
+    cairo_save(cr);
+    cairo_translate(cr, -6.1, 3.05);
+    cairo_rotate(cr, -0.21);
+    cairo_scale(cr, 0.84, 0.84);
+    draw_head(cr, true, santa_hat, coat);
+    cairo_restore(cr);
+    // Curl the tail over the cheek like a small duvet.
+    cairo_move_to(cr, 9.7, 4.7);
+    cairo_curve_to(cr, 8.7, 8.3, 3.3, 8.9, -0.4, 7.4);
+    cairo_curve_to(cr, -3.7, 5.9, -4.7, 6.4, -4.4, 7.5);
+    cairo_curve_to(cr, -3.3, 10.9, 6.4, 11.8, 9.5, 8.1);
+    cairo_curve_to(cr, 10.5, 6.9, 10.6, 5.5, 9.7, 4.7);
+    outline(cr, shade, 0.42);
+    cairo_restore(cr);
+
+    // A shallow front lip follows the cushion below the chin.
+    cairo_move_to(cr, -16.0, 7.7);
+    cairo_curve_to(cr, -12.0, 10.1, 8.8, 11.6, 16.0, 7.7);
+    cairo_curve_to(cr, 15.1, 13.2, 10.6, 15.6, 1.0, 15.9);
+    cairo_curve_to(cr, -9.5, 16.0, -14.8, 13.6, -16.0, 7.7);
+    outline(cr, 0xe7a6ad);
+    cairo_move_to(cr, -14.9, 8.8);
+    cairo_curve_to(cr, -8.0, 11.9, 9.7, 11.7, 15.0, 8.8);
+    stroke(cr, 0xffdbcd, 0.72);
+    for (int i = -3; i <= 3; ++i) {
+        double x = i * 3.25;
+        double y = 12.8 - x * x * 0.009;
+        cairo_move_to(cr, x - 0.7, y);
+        cairo_line_to(cr, x + 0.3, y + 0.6);
+    }
+    stroke(cr, 0xbd7882, 0.43);
+    for (int side : {-1, 1}) {
+        cairo_move_to(cr, 0, 11.8);
+        cairo_curve_to(cr, side * 4.0, 8.9, side * 4.5, 10.4, side * 3.4, 12.8);
+        cairo_curve_to(cr, side * 2.4, 13.9, side, 12.6, 0, 11.8);
+        outline(cr, 0xe88199, 0.33);
+    }
+    oval(cr, 0, 11.9, 0.9, 0.8, 0xa86378);
+    // Embroidered heart on each end of the ribbon.
+    for (double x : {-10.5, 10.5}) {
+        cairo_move_to(cr, x, 12.5);
+        cairo_curve_to(cr, x - 2, 10.6, x - 2.3, 12.9, x, 13.75);
+        cairo_curve_to(cr, x + 2.3, 12.9, x + 2, 10.6, x, 12.5);
+        fill(cr, 0xffe0d9);
+    }
+
+    cairo_save(cr);
+    cairo_translate(cr, 7.0, -5.8 - 0.6 * std::sin(frame * kPi / 8.0));
+    for (int i = 0; i < 2; ++i) {
+        cairo_move_to(cr, 0, 0);
+        cairo_line_to(cr, 2.0, -0.22);
+        cairo_line_to(cr, 0.35, 2.0);
+        cairo_line_to(cr, 2.5, 1.68);
+        stroke(cr, 0x9b8cb7, 0.55);
+        cairo_translate(cr, 3.45, -2.7);
+        cairo_scale(cr, 1.25, 1.25);
+    }
+    cairo_restore(cr);
 }
 
 } // namespace
@@ -488,20 +334,18 @@ void draw_procedural_cat(cairo_t* cr,
                          double scale,
                          PetState state,
                          Direction direction,
-                         int frame) {
+                         int frame, bool santa_hat, Coat coat, double paw_reach) {
     cairo_save(cr);
     cairo_translate(cr, cx, cy);
+    cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
+    cairo_set_line_join(cr, CAIRO_LINE_JOIN_ROUND);
     if (faces_west(direction)) cairo_scale(cr, -scale, scale);
     else                       cairo_scale(cr,  scale, scale);
 
     if (state == PetState::Sleep) {
-        draw_basket_and_curled_cat(cr, frame);
+        draw_basket_and_curled_cat(cr, frame, santa_hat, coat);
     } else {
-        fill_body_and_head(cr);
-        draw_ears(cr);
-        draw_face(cr, state);
-        draw_tail(cr, frame, state);
-        draw_legs(cr, state, frame);
+        draw_awake_cat(cr, state, frame, santa_hat, coat, paw_reach);
 
         if (state == PetState::Scratch) {
             cairo_set_source_rgba(cr, 0.85, 0.20, 0.20, 0.85);
@@ -515,6 +359,37 @@ void draw_procedural_cat(cairo_t* cr,
             }
         }
     }
+    cairo_restore(cr);
+}
+
+void CatRenderer::draw(cairo_t* cr, Vec2 position, PetState state, Direction direction,
+                       int frame, bool santa_hat, double reach) {
+    if (state != PetState::Sleep) {
+        draw_procedural_cat(cr, position.x, position.y, scale_, state, direction,
+                            frame, santa_hat, coat_, reach);
+        return;
+    }
+    // Both the breath and the drifting Zs follow the same sine. The sixteen
+    // phases have exactly nine heights, shared even when the cat turns around.
+    constexpr int heights[] = {4,5,6,7,8,7,6,5,4,3,2,1,0,1,2,3};
+    if (festive_ != santa_hat) {
+        for (auto& image : sleeping_) image.reset();
+        festive_ = santa_hat;
+    }
+    auto& image = sleeping_[heights[frame % 16]];
+    const int radius = static_cast<int>(std::ceil(18.5 * scale_));
+    if (!image) {
+        image.reset(cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 2 * radius, 2 * radius));
+        auto* ctx = cairo_create(image.get());
+        draw_procedural_cat(ctx, radius, radius, scale_, state, Direction::E, frame, santa_hat, coat_);
+        cairo_destroy(ctx);
+    }
+    cairo_save(cr);
+    cairo_translate(cr, position.x, position.y);
+    if (faces_west(direction)) cairo_scale(cr, -1, 1);
+    cairo_set_source_surface(cr, image.get(), -radius, -radius);
+    cairo_rectangle(cr, -radius, -radius, 2 * radius, 2 * radius);
+    cairo_fill(cr);
     cairo_restore(cr);
 }
 

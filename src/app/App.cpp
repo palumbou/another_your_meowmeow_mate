@@ -113,6 +113,14 @@ App::App(Config cfg, AppOptions opts)
         cfg_.pomodoro_show_notifications}),
     pomodoro_behavior_(pet_, pomodoro_, cfg_.movement_speed, cfg_.idle_distance)
 {
+    if (cfg_.cat_count > 1) {
+        auto deck = coats;
+        std::shuffle(deck.begin(), deck.end(), random_);
+        main_art_ = CatRenderer{4.0, deck.front()};
+        for (int i = 1; i < std::min<int>(cfg_.cat_count, deck.size()); ++i)
+            companions_.push_back({Pet{}, CatRenderer{3.1, deck.at(i)}});
+    }
+    scene_.queen = UserPersona::is_queen_account();
     auto pick = make_cursor_provider(cfg_.cursor_source);
     cursor_ = std::move(pick.provider);
     evdev_  = pick.evdev;
@@ -192,15 +200,25 @@ int App::run() {
                              static_cast<int>(pet_.position.y));
     }
 
+    update_season();
+    update_companions(true);
+    update_input();
     overlay_.set_draw([this](cairo_t* cr, int w, int h, int ox, int oy){
         draw(cr, w, h, ox, oy);
     });
     overlay_.schedule_redraw();
 
-    // BTN_RIGHT = 0x111 — right-click on the cat cycles Ball/Food/Purr.
-    // BTN_LEFT and BTN_MIDDLE are ignored for now.
     overlay_.set_button_callback([this](uint32_t button, double gx, double gy){
-        if (!pet_visible_ || button != 0x111) return;
+        if (!pet_visible_) return;
+        if (button == 0x110 && cfg_.sound_enabled && tree_) {
+            for (const Rect area : tree_->hit_areas()) {
+                if (area.contains(gx, gy)) {
+                    sound_.play("christmas.ogg", true);
+                    return;
+                }
+            }
+        }
+        if (button != 0x111) return;
         // Sanity-check that the click is reasonably close to the cat (the
         // input region is also throttled, so this is a belt-and-suspenders).
         const double dx = gx - pet_.position.x;
@@ -271,9 +289,12 @@ int App::run() {
             (void)!::read(tfd, &exp, sizeof(exp));
             const auto previous_pose = pose();
             const bool had_action = action_.active();
+            if (pet_visible_) update_season();
             on_tick();
+            const bool friends_moved = pet_visible_ && update_companions();
+            if (pet_visible_) update_input();
             const bool has_bubble = bubble_.active();
-            if (pet_visible_ && (pose() != previous_pose || had_action ||
+            if (pet_visible_ && (friends_moved || pose() != previous_pose || had_action ||
                                 action_.active() || had_bubble || has_bubble))
                 overlay_.schedule_redraw();
             had_bubble = has_bubble;
@@ -298,15 +319,15 @@ void App::on_tick() {
     if (!pet_visible_) return;
     pomodoro_behavior_.apply();
 
-    // Update the input region around the cat so right-clicks on it land in
-    // our surface. Throttle: only push to the compositor when the cat has
-    // moved more than 10 px since the last update.
-    const int cgx = static_cast<int>(pet_.position.x);
-    const int cgy = static_cast<int>(pet_.position.y);
-    if (pet_visible_ && (std::abs(cgx - last_region_gx_) > 10 || std::abs(cgy - last_region_gy_) > 10)) {
-        overlay_.set_cat_region(cgx, cgy, 110);
-        last_region_gx_ = cgx;
-        last_region_gy_ = cgy;
+    if (cfg_.sound_enabled) {
+        sound_.reap();
+        if (now >= next_meow_) {
+            if (next_meow_ != Pet::Clock::time_point{} && !focus() && !quit_at_) {
+                constexpr const char* calls[] = {"meow-1.ogg", "meow-2.ogg", "meow-3.ogg"};
+                sound_.play(calls[std::uniform_int_distribution<int>(0, 2)(random_)]);
+            }
+            next_meow_ = now + std::chrono::seconds(std::uniform_int_distribution<int>(60, 180)(random_));
+        }
     }
 
     // Active right-click action takes precedence over chase / pomodoro.
@@ -376,7 +397,7 @@ void App::on_tick() {
     }
 
     if (should_chase) {
-        chase_->update(now);
+        chase_->update(now, tree_ ? std::optional{tree_->play_spot()} : std::nullopt);
     } else {
         pet_.has_target = false;
         pet_.step(now);
@@ -451,19 +472,125 @@ void App::on_pomodoro_phase_changed(PomodoroPhase from, PomodoroPhase to) {
     }
 }
 
+void App::update_season() {
+    const auto now = std::chrono::system_clock::now();
+    const auto minute = std::chrono::floor<std::chrono::minutes>(now);
+    if (scene_minute_ != minute) {
+        scene_.christmas = is_christmas(std::chrono::system_clock::to_time_t(now));
+        scene_minute_ = minute;
+    }
+
+    const Rect output = overlay_.primary_output_rect();
+    if (scene_.christmas && output.w && output.h) tree_ = ChristmasTree::place(output);
+    else tree_.reset();
+}
+
+bool App::focus() const {
+    return (pomodoro_.phase() == PomodoroPhase::Paused ? pomodoro_.paused_phase()
+                                                       : pomodoro_.phase()) == PomodoroPhase::Focus;
+}
+
+bool App::plays_at_tree() const {
+    if (!tree_ || focus() || action_.active()) return false;
+    const Vec2 spot = tree_->play_spot();
+    const auto state = pet_.fsm.state();
+    return (state == PetState::Idle || state == PetState::Sleep) &&
+           pet_.fsm.frame() % 96 < 64 &&
+           std::hypot(spot.x - pet_.position.x, spot.y - pet_.position.y) < 3.0;
+}
+
+void App::update_input() {
+    OverlaySurface::InputRegions areas{};
+    if (pet_visible_) {
+        const int x = static_cast<int>(pet_.position.x), y = static_cast<int>(pet_.position.y);
+        if (std::abs(x - last_region_gx_) > 10 || std::abs(y - last_region_gy_) > 10) {
+            last_region_gx_ = x;
+            last_region_gy_ = y;
+        }
+        areas[0] = {last_region_gx_ - 55, last_region_gy_ - 55, 110, 110};
+        if (tree_ && cfg_.sound_enabled) {
+            const auto branches = tree_->hit_areas();
+            std::copy(branches.begin(), branches.end(), areas.begin() + 1);
+        }
+    }
+    overlay_.set_input_regions(areas);
+}
+
+bool App::update_companions(bool initialize) {
+    if (companions_.empty()) return false;
+    const Rect output = overlay_.output_at(pet_.position.x, pet_.position.y);
+    if (!output.w || !output.h) return false;
+    const auto now = Pet::Clock::now();
+    const double row_width = companions_.size() == 1 ? 156.0 : 254.0;
+    const double side = pet_.position.x - output.x >= std::min(row_width, output.w / 2.0) ? -1 : 1;
+    const double vertical = pet_.position.y - output.y >= output.h / 2.0 ? -1 : 1;
+    const double pad_x = std::min(50, output.w / 2), pad_y = std::min(55, output.h / 2);
+    bool changed = false;
+    for (size_t i = 0; i < companions_.size(); ++i) {
+        Pet& cat = companions_[i].pet;
+        const double x = pet_.position.x + side * (104 + 97 * (i % 2));
+        const double y = pet_.position.y + vertical * (18 + 92 * (i / 2));
+        cat.target = {std::clamp(x, output.x + pad_x,
+                                    output.x + output.w - pad_x),
+                      std::clamp(y, output.y + pad_y,
+                                    output.y + output.h - pad_y)};
+        if (initialize) cat.position = cat.target;
+        const auto previous = cat.position;
+        const auto state = cat.fsm.state();
+        const int frame = cat.fsm.frame();
+        cat.speed = std::max(2, pet_.speed - static_cast<int>(i + 1));
+        cat.has_target = true;
+        cat.step(now, 5);
+        changed |= previous.x != cat.position.x || previous.y != cat.position.y ||
+                   state != cat.fsm.state() || frame != cat.fsm.frame();
+    }
+    return changed;
+}
+
 void App::draw(cairo_t* cr, int w, int h, int origin_x, int origin_y) {
     if (!pet_visible_) return;
     cairo_save(cr);
     cairo_translate(cr, -origin_x, -origin_y);
-
+    const Rect viewport{origin_x, origin_y, w, h};
+    const int frame = pet_.fsm.frame();
+    const bool playing = plays_at_tree();
+    if (tree_ && viewport.contains(tree_->x, tree_->y - 1))
+        draw_christmas_tree(cr, *tree_, frame, playing, focus());
+    for (size_t i = 0; i < companions_.size(); ++i) {
+        auto& cat = companions_[i];
+        // Include cats crossing an edge, skip off-screen path construction.
+        const Rect nearby{origin_x - 64, origin_y - 64, w + 128, h + 128};
+        if (nearby.contains(cat.pet.position.x, cat.pet.position.y))
+            cat.art.draw(cr, cat.pet.position, cat.pet.fsm.state(), cat.pet.fsm.direction(),
+                         cat.pet.fsm.frame() + 3 * i, scene_.christmas);
+    }
+    if (scene_.queen && viewport.contains(pet_.position.x, pet_.position.y)) {
+        const double x = std::clamp(pet_.position.x + 52.0, double(origin_x),
+                                    double(origin_x + std::max(0, w - 140)));
+        double y = pet_.position.y + 43;
+        if (tree_ && std::abs(tree_->x - x - 70) < 133 && std::abs(tree_->y - y) < 200)
+            y = tree_->y + 68 < origin_y + h ? tree_->y + 68 : tree_->y - 194;
+        cairo_save(cr);
+        cairo_translate(cr, x, std::clamp(y, double(origin_y + std::min(66, h)), double(origin_y + h)));
+        draw_queen(cr, frame, scene_.christmas, focus());
+        cairo_restore(cr);
+    }
     if (sheet_ && animations_) {
-        const auto* af = animations_->resolve(pet_.fsm.state(), pet_.fsm.direction());
+        const auto* af = animations_->resolve(playing ? PetState::Scratch : pet_.fsm.state(),
+                                              playing ? Direction::E : pet_.fsm.direction());
+        if (playing && (!af || af->frames.empty()))
+            af = animations_->resolve(PetState::Idle, Direction::E);
         if (af && !af->frames.empty()) {
             const auto [col, row] = af->frames[pet_.fsm.frame() % af->frames.size()];
             cairo_save(cr);
             const double dx = pet_.position.x - sheet_->frame_w() / 2.0;
             const double dy = pet_.position.y - sheet_->frame_h() / 2.0;
             cairo_translate(cr, dx, dy);
+            if (playing) {
+                const double reach = tree_paw_reach(frame);
+                cairo_translate(cr, reach * std::clamp(46.0 - sheet_->frame_w() / 2.0, 0.0, 46.0),
+                                reach * 9.0);
+            }
             if (af->mirror_x) {
                 cairo_scale(cr, -1, 1);
                 cairo_translate(cr, -static_cast<double>(sheet_->frame_w()), 0);
@@ -476,12 +603,10 @@ void App::draw(cairo_t* cr, int w, int h, int origin_x, int origin_y) {
             cairo_restore(cr);
         }
     } else {
-        // No PNG sprite sheet — fall back to the built-in procedural cat at
-        // 4.0× scale (cat is ~80×60 px on a 1080p monitor).
-        draw_procedural_cat(cr, pet_.position.x, pet_.position.y,
-                            4.0,
-                            pet_.fsm.state(), pet_.fsm.direction(),
-                            pet_.fsm.frame());
+        // The built-in poses share the same scale and origin.
+        main_art_.draw(cr, pet_.position, playing ? PetState::Idle : pet_.fsm.state(),
+                       playing ? Direction::E : pet_.fsm.direction(), frame, scene_.christmas,
+                       playing ? tree_paw_reach(frame) : -1.0);
     }
 
     // Interactive action visuals (ball, food bowl, purring hearts) sit on
@@ -494,7 +619,6 @@ void App::draw(cairo_t* cr, int w, int h, int origin_x, int origin_y) {
     }
 
     cairo_restore(cr);
-    (void)w; (void)h;
 }
 
 std::string App::handle_request(const std::string& req) {
@@ -503,8 +627,9 @@ std::string App::handle_request(const std::string& req) {
 
     if (req == "pet:toggle") {
         pet_visible_ = !pet_visible_;
-        overlay_.set_cat_region(static_cast<int>(pet_.position.x),
-                                static_cast<int>(pet_.position.y), pet_visible_ ? 110 : 0);
+        if (pet_visible_) update_season();
+        else { sound_.stop(); next_meow_ = {}; }
+        update_input();
         overlay_.schedule_redraw();
         return pet_visible_ ? "visible" : "hidden";
     }

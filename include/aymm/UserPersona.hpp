@@ -5,14 +5,13 @@
 
 namespace aymm {
 
-// Small abstraction for user-facing greetings/labels. Default impl is neutral.
-// The `feature/queen-bianca-mode` branch overrides the active set when the
-// system username matches a Bianca-variant.
+// User-facing greetings and labels for the current account.
 class UserPersona {
 public:
     virtual ~UserPersona() = default;
 
     static const UserPersona& active();
+    static bool is_queen_account();
 
     // e.g. "Welcome back" / "Welcome back, Queen"
     std::string_view greeting()       const { return greeting_;       }
@@ -40,8 +39,7 @@ private:
     std::string_view honorific_;
 };
 
-// Returns current Linux username (USER env or getpwuid). Useful for tests &
-// for the queen-mode override on the feature branch.
+// Username hint for the optional greeting aliases in AYMM_QUEEN_MODE.
 std::string current_username();
 
 } // namespace aymm

@@ -2,6 +2,7 @@
 
 #include "aymm/Config.hpp"
 
+#include <array>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -11,7 +12,11 @@ typedef struct _cairo cairo_t;
 
 namespace aymm {
 
-struct Rect { int x = 0, y = 0, w = 0, h = 0; };
+struct Rect { int x = 0, y = 0, w = 0, h = 0;
+    bool operator==(const Rect&) const = default;
+    bool contains(double px, double py) const {
+        return px >= x && px < x + w && py >= y && py < y + h;
+    } };
 
 // One transparent wlr-layer-shell overlay per wl_output. The caller supplies
 // a draw callback that paints onto a Cairo context covering each output. The
@@ -53,13 +58,10 @@ public:
     bool dispatch_pending();
     void schedule_redraw();
 
-    // Define a small input-capture rectangle (in compositor-global coords)
-    // that aymm wants to receive pointer events on. The actual region is
-    // applied per-output: outputs whose rectangle doesn't intersect the cat
-    // get an empty input region (full click-through). Call this each tick
-    // with the current cat center; OverlaySurface throttles internally so
-    // we don't commit the surface unnecessarily.
-    void set_cat_region(int gx, int gy, int size_px);
+    // Cat and tree hit areas in compositor-global coordinates.
+    using InputRegions = std::array<Rect, 7>;
+    void set_input_regions(const InputRegions& regions);
+    Rect output_at(double x, double y) const;
 
     // Bounding box of all bound outputs in compositor coordinates. Useful for
     // picking an initial pet position. Returns {0,0,0,0} until at least one
