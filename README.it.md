@@ -44,11 +44,13 @@ Pacchetti di sistema richiesti:
 
 | Distro   | Comando |
 |----------|---------|
-| NixOS    | `nix develop` (usa il flake), oppure `nix-shell -p cmake pkg-config wayland wayland-protocols wayland-scanner cairo gcc` |
-| Fedora   | `sudo dnf install cmake gcc-c++ pkgconf-pkg-config wayland-devel wayland-protocols-devel cairo-devel` |
-| Ubuntu   | `sudo apt install build-essential cmake pkg-config libwayland-dev wayland-protocols libwayland-bin libcairo2-dev` |
+| NixOS    | `nix develop` (usa il flake), oppure `nix-shell -p cmake pkg-config wayland wayland-protocols wayland-scanner cairo pango gcc` |
+| Fedora   | `sudo dnf install cmake gcc-c++ pkgconf-pkg-config wayland-devel wayland-protocols-devel cairo-devel pango-devel` |
+| Ubuntu   | `sudo apt install build-essential cmake pkg-config libwayland-dev wayland-protocols libwayland-bin libcairo2-dev libpango1.0-dev` |
 
 ### Nix
+
+Su NixOS il percorso di installazione supportato è il flake, che risolve anche le librerie del programma.
 
 Due opzioni equivalenti su NixOS / sistemi con nix:
 
@@ -101,14 +103,7 @@ Per sostituirlo con la tua arte, metti un PNG in
 
 ## Autostart Hyprland
 
-```
-# ~/.config/hypr/hyprland.conf
-exec-once = aymm
-layerrule = blur, aymm
-layerrule = ignorezero, aymm
-```
-
-Vedi [examples/hyprland-autostart.conf](examples/hyprland-autostart.conf).
+Per Hyprland 0.57 copia l’[esempio Lua](examples/hyprland-autostart.lua) in `~/.config/hypr/hyprland.lua`. Il gatto partirà al prossimo accesso. Per le installazioni che usano ancora Hyprlang è disponibile l’[esempio precedente](examples/hyprland-autostart.conf).
 
 ## Pomodoro
 

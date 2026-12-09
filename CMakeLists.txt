@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 project(aymm
-    VERSION 0.1.4
+    VERSION 0.1.5
     DESCRIPTION "Wayland-native desktop pet that chases your cursor under Hyprland"
     LANGUAGES C CXX)
 
@@ -117,11 +117,27 @@ endif()
 add_executable(aymm src/main.cpp)
 target_link_libraries(aymm PRIVATE aymm_core)
 
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(test_pomodoro tests/pomodoro.cpp)
+    target_link_libraries(test_pomodoro PRIVATE aymm_core)
+    add_test(NAME pomodoro COMMAND test_pomodoro)
+    add_test(NAME cli_version COMMAND aymm --version)
+    find_program(SWAY sway)
+    find_program(DBUS_RUN_SESSION dbus-run-session)
+    find_program(JQ jq)
+    if(SWAY AND DBUS_RUN_SESSION AND JQ)
+        add_test(NAME wayland_daemon COMMAND ${DBUS_RUN_SESSION} -- bash
+                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/headless.sh $<TARGET_FILE:aymm>)
+        set_tests_properties(wayland_daemon PROPERTIES TIMEOUT 25)
+    endif()
+endif()
+
 install(TARGETS aymm RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(DIRECTORY assets/sprites/ DESTINATION ${CMAKE_INSTALL_DATADIR}/aymm/sprites)
-install(FILES examples/aymm.conf
+install(FILES examples/aymm.conf examples/hyprland-autostart.lua
         DESTINATION ${CMAKE_INSTALL_DATADIR}/aymm/examples)
 install(FILES packaging/desktop/aymm.desktop
         DESTINATION ${CMAKE_INSTALL_DATADIR}/applications OPTIONAL)
 install(FILES packaging/systemd/aymm.service
-        DESTINATION ${CMAKE_INSTALL_LIBDIR}/systemd/user OPTIONAL)
+        DESTINATION lib/systemd/user OPTIONAL)

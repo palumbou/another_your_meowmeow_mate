@@ -51,11 +51,13 @@ Required system packages:
 
 | Distro   | Command |
 |----------|---------|
-| NixOS    | `nix develop` (uses the flake), or `nix-shell -p cmake pkg-config wayland wayland-protocols wayland-scanner cairo gcc` |
-| Fedora   | `sudo dnf install cmake gcc-c++ pkgconf-pkg-config wayland-devel wayland-protocols-devel cairo-devel` |
-| Ubuntu   | `sudo apt install build-essential cmake pkg-config libwayland-dev wayland-protocols libwayland-bin libcairo2-dev` |
+| NixOS    | `nix develop` (uses the flake), or `nix-shell -p cmake pkg-config wayland wayland-protocols wayland-scanner cairo pango gcc` |
+| Fedora   | `sudo dnf install cmake gcc-c++ pkgconf-pkg-config wayland-devel wayland-protocols-devel cairo-devel pango-devel` |
+| Ubuntu   | `sudo apt install build-essential cmake pkg-config libwayland-dev wayland-protocols libwayland-bin libcairo2-dev libpango1.0-dev` |
 
 ### Nix
+
+On NixOS use the flake to install the application together with its runtime dependencies.
 
 Two equivalent options on NixOS / nix-enabled systems:
 
@@ -107,14 +109,7 @@ to `sheet.conf`) and set `sprite_dir=` in your config to that path. See
 
 ## Hyprland autostart
 
-```
-# ~/.config/hypr/hyprland.conf
-exec-once = aymm
-layerrule = blur, aymm
-layerrule = ignorezero, aymm
-```
-
-See [examples/hyprland-autostart.conf](examples/hyprland-autostart.conf).
+For Hyprland 0.57, copy the [Lua example](examples/hyprland-autostart.lua) into `~/.config/hypr/hyprland.lua`. The pet starts at the next login. Installations using Hyprlang can use the [legacy example](examples/hyprland-autostart.conf).
 
 ## Pomodoro
 

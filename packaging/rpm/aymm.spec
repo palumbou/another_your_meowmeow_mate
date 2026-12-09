@@ -1,11 +1,11 @@
 Name:           aymm
-Version:        0.1.0
+Version:        0.1.5
 Release:        1%{?dist}
 Summary:        Wayland-native desktop pet that chases your cursor under Hyprland
 
-License:        MIT
-URL:            https://example.invalid/aymm
-Source0:        %{name}-%{version}.tar.gz
+License:        CC-BY-NC-4.0 AND HPND-sell-variant AND MIT
+URL:            https://github.com/palumbou/another_your_meowmeow_mate
+Source0:        %{url}/releases/download/v%{version}/%{name}-%{version}-master-source.tar.gz
 
 BuildRequires:  cmake
 BuildRequires:  gcc-c++
@@ -13,9 +13,7 @@ BuildRequires:  pkgconfig(wayland-client)
 BuildRequires:  wayland-devel
 BuildRequires:  wayland-protocols-devel
 BuildRequires:  pkgconfig(cairo)
-
-Requires:       cairo
-Requires:       wayland
+BuildRequires:  pkgconfig(pangocairo)
 
 %description
 Another Your MeowMeow Mate is a Wayland-native desktop pet inspired by oneko. It runs as an
@@ -24,7 +22,7 @@ IPC socket — no X11/XWayland involved. Includes an optional Pomodoro mode
 and a Waybar custom-module integration.
 
 %prep
-%autosetup -p1
+%autosetup -n %{name}-%{version}-master -p1
 
 %build
 %cmake -DCMAKE_BUILD_TYPE=Release
@@ -33,13 +31,16 @@ and a Waybar custom-module integration.
 %install
 %cmake_install
 
+%check
+%ctest
+
 %files
 %license LICENSE
 %doc README.md
 %{_bindir}/aymm
 %{_datadir}/aymm/
 %{_datadir}/applications/aymm.desktop
-%{_libdir}/systemd/user/aymm.service
+%{_prefix}/lib/systemd/user/aymm.service
 
 %changelog
 * Mon May 04 2026 Ugo Palumbo <ugo.palumbo@example> - 0.1.0-1

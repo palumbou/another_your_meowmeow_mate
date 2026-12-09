@@ -10,6 +10,20 @@ This page covers three things:
    notifications).
 3. What's in the prebuilt tarballs and on which systems they actually run.
 
+Run the regression suite from the source directory:
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j
+ctest --test-dir build --output-on-failure
+```
+
+With Sway, Bash, jq and dbus-run-session available at configure and test time, CTest starts a private virtual desktop to exercise visibility, Pomodoro, Waybar and shutdown. With grim on PATH it also compares the pixels before and after hiding the cat. To measure the daemon on a virtual 1920×1080 output, run:
+
+```sh
+dbus-run-session -- bash tests/headless.sh build/aymm --measure
+```
+
 ## 1. Smoke tests (no Hyprland required)
 
 These work in a plain shell on any Linux:
@@ -22,7 +36,7 @@ USER=bianca ./bin/aymm waybar-status   # only meaningful on the queen branch
 ```
 
 Expected:
-- `--version` prints `aymm 0.1.0+<hash> (<commit-date>)`
+- `--version` prints `aymm <version>+<hash> (<commit-date>)`
 - `waybar-status` prints valid JSON ending in `"percentage":0`
 - On the queen branch: `USER=bianca` or `USER=White` → tooltip says
   `Queen's Pomodoro: stopped`. Any other username → `Pomodoro: stopped`.
@@ -101,16 +115,7 @@ middle-click quits the daemon.
 
 ### 2.4 Hyprland autostart
 
-Add to `~/.config/hypr/hyprland.conf`:
-
-```
-exec-once = aymm
-layerrule = blur, aymm
-layerrule = ignorezero, aymm
-```
-
-Restart Hyprland (`hyprctl dispatch exit` and re-login, or `hyprctl
-reload` after the change).
+For Hyprland 0.57, copy the [Lua example](../examples/hyprland-autostart.lua) into `~/.config/hypr/hyprland.lua`. The pet starts at the next login. Installations using Hyprlang can use the [legacy example](../examples/hyprland-autostart.conf).
 
 ### 2.5 Custom sprite sheet (optional)
 
@@ -122,35 +127,15 @@ match the file name, and set `sprite_dir=...` in your config (or pass
 
 ## 3. About the prebuilt tarballs (`dist/`)
 
-`dist/` ships six artifacts: source, NixOS, and Fedora 43 binaries for
-both `master` and `feature/queen-bianca-mode`:
-
-| File                                                                     | Use this when…                              |
-|--------------------------------------------------------------------------|---------------------------------------------|
-| `aymm-0.1.0-master-source.tar.gz`                                        | Building from source (any distro)           |
-| `aymm-0.1.0-feature-queen-bianca-mode-source.tar.gz`                     | Same, queen branch                          |
-| `aymm-0.1.0-master-nixos-x86_64.tar.gz`                                  | Running on **NixOS**, master persona        |
-| `aymm-0.1.0-feature-queen-bianca-mode-nixos-x86_64.tar.gz`               | Running on **NixOS**, queen persona         |
-| `aymm-0.1.0-master-fedora43-x86_64.tar.gz`                               | Running on **Fedora 43**, master persona    |
-| `aymm-0.1.0-feature-queen-bianca-mode-fedora43-x86_64.tar.gz`            | Running on **Fedora 43**, queen persona     |
-
-**Caveat about the prebuilt binaries**: each was linked against the
-runtime libraries shipped by its distro. The NixOS binary depends on
-`/nix/store/...` paths and won't run on Fedora; the Fedora binary
-depends on Fedora 43's `libwayland`/`libcairo` and will not necessarily
-run on older Fedora or other RPM distros.
-
-For other distros, build from the source tarball:
+On NixOS run `nix build .#aymm` from the checkout. The old NixOS tarballs require the exact store paths used at build time. On other distributions, extract the source archive and build from its directory.
 
 ```sh
-tar xzf aymm-0.1.0-master-source.tar.gz
-cd aymm-0.1.0-master
 # Fedora
 sudo dnf install cmake gcc-c++ pkgconf-pkg-config wayland-devel \
-                  wayland-protocols-devel cairo-devel
+                  wayland-protocols-devel cairo-devel pango-devel
 # Ubuntu
 sudo apt install build-essential cmake pkg-config libwayland-dev \
-                  wayland-protocols libwayland-bin libcairo2-dev
+                  wayland-protocols libwayland-bin libcairo2-dev libpango1.0-dev
 
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j

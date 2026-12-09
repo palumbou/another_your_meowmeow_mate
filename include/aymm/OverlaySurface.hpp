@@ -47,6 +47,7 @@ public:
 
     int run();
     void quit() { should_quit_ = true; }
+    bool should_quit() const { return should_quit_; }
 
     int  display_fd() const;
     bool dispatch_pending();

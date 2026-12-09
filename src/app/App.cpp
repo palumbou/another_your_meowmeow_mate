@@ -14,7 +14,7 @@
 #include <iostream>
 #include <poll.h>
 #include <sys/timerfd.h>
-#include <thread>
+#include <tuple>
 #include <unistd.h>
 
 namespace aymm {
@@ -195,11 +195,12 @@ int App::run() {
     overlay_.set_draw([this](cairo_t* cr, int w, int h, int ox, int oy){
         draw(cr, w, h, ox, oy);
     });
+    overlay_.schedule_redraw();
 
     // BTN_RIGHT = 0x111 — right-click on the cat cycles Ball/Food/Purr.
     // BTN_LEFT and BTN_MIDDLE are ignored for now.
     overlay_.set_button_callback([this](uint32_t button, double gx, double gy){
-        if (button != 0x111) return;
+        if (!pet_visible_ || button != 0x111) return;
         // Sanity-check that the click is reasonably close to the cat (the
         // input region is also throttled, so this is a belt-and-suspenders).
         const double dx = gx - pet_.position.x;
@@ -217,37 +218,65 @@ int App::run() {
                   << errno << "); CLI commands will not reach this daemon.\n";
     }
 
-    const int tick_hz = std::max(1, cfg_.cursor_poll_hz);
-    const long ns_per_tick = 1'000'000'000L / tick_hz;
+    const int tick_hz = std::clamp(cfg_.cursor_poll_hz, 1, 1000);
     const int tfd = ::timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK);
-    itimerspec spec{};
-    spec.it_value.tv_nsec    = ns_per_tick;
-    spec.it_interval.tv_nsec = ns_per_tick;
-    ::timerfd_settime(tfd, 0, &spec, nullptr);
+    if (tfd < 0) {
+        std::perror("aymm: tick timer");
+        return 1;
+    }
 
     const int wl_fd  = overlay_.display_fd();
     const int ctl_fd = control_.listen_fd();
+    const auto pose = [this] {
+        return std::tuple{pet_.position.x, pet_.position.y, pet_.fsm.state(),
+                          pet_.fsm.direction(), pet_.fsm.frame()};
+    };
+    bool had_bubble = bubble_.active();
+    int armed_hz = -1;
 
-    while (true) {
+    while (!overlay_.should_quit() && (!quit_at_ || PomodoroTimer::Clock::now() < *quit_at_)) {
+        // A hidden pet only needs ticks to service a running timer or a pending farewell.
+        const auto phase = pomodoro_.phase();
+        const bool needs_clock = quit_at_ || (phase != PomodoroPhase::Stopped && phase != PomodoroPhase::Paused);
+        const int hz = pet_visible_ ? tick_hz : static_cast<int>(needs_clock);
+        if (hz != armed_hz) {
+            const long ns = hz ? 1'000'000'000L / hz : 0;
+            itimerspec spec{};
+            spec.it_value = {ns / 1'000'000'000L, ns % 1'000'000'000L};
+            spec.it_interval = spec.it_value;
+            if (::timerfd_settime(tfd, 0, &spec, nullptr) < 0) {
+                std::perror("aymm: tick timer");
+                ::close(tfd);
+                return 1;
+            }
+            armed_hz = hz;
+        }
         pollfd pfds[3];
         int n = 0;
         pfds[n++] = pollfd{ wl_fd,  POLLIN, 0 };
         pfds[n++] = pollfd{ tfd,    POLLIN, 0 };
         if (ctl_fd >= 0) pfds[n++] = pollfd{ ctl_fd, POLLIN, 0 };
 
-        if (::poll(pfds, n, 1000) < 0) {
+        if (::poll(pfds, n, -1) < 0) {
             if (errno == EINTR) continue;
             break;
         }
 
+        if (pfds[0].revents & (POLLERR | POLLHUP | POLLNVAL)) break;
         if (pfds[0].revents & POLLIN) {
             if (!overlay_.dispatch_pending()) break;
         }
         if (pfds[1].revents & POLLIN) {
             uint64_t exp;
             (void)!::read(tfd, &exp, sizeof(exp));
+            const auto previous_pose = pose();
+            const bool had_action = action_.active();
             on_tick();
-            overlay_.schedule_redraw();
+            const bool has_bubble = bubble_.active();
+            if (pet_visible_ && (pose() != previous_pose || had_action ||
+                                action_.active() || had_bubble || has_bubble))
+                overlay_.schedule_redraw();
+            had_bubble = has_bubble;
         }
         if (n >= 3 && (pfds[2].revents & POLLIN)) {
             control_.accept_one([this](const std::string& r){ return handle_request(r); });
@@ -265,15 +294,16 @@ void App::on_tick() {
         on_pomodoro_phase_changed(last_pomodoro_phase_, pomodoro_.phase());
         last_pomodoro_phase_ = pomodoro_.phase();
     }
-    pomodoro_behavior_.apply();
     action_.update(now);
+    if (!pet_visible_) return;
+    pomodoro_behavior_.apply();
 
     // Update the input region around the cat so right-clicks on it land in
     // our surface. Throttle: only push to the compositor when the cat has
     // moved more than 10 px since the last update.
     const int cgx = static_cast<int>(pet_.position.x);
     const int cgy = static_cast<int>(pet_.position.y);
-    if (std::abs(cgx - last_region_gx_) > 10 || std::abs(cgy - last_region_gy_) > 10) {
+    if (pet_visible_ && (std::abs(cgx - last_region_gx_) > 10 || std::abs(cgy - last_region_gy_) > 10)) {
         overlay_.set_cat_region(cgx, cgy, 110);
         last_region_gx_ = cgx;
         last_region_gy_ = cgy;
@@ -473,18 +503,17 @@ std::string App::handle_request(const std::string& req) {
 
     if (req == "pet:toggle") {
         pet_visible_ = !pet_visible_;
+        overlay_.set_cat_region(static_cast<int>(pet_.position.x),
+                                static_cast<int>(pet_.position.y), pet_visible_ ? 110 : 0);
+        overlay_.schedule_redraw();
         return pet_visible_ ? "visible" : "hidden";
     }
     if (req == "pet:quit") {
+        if (quit_at_) return "quitting";
         const std::string bye = "Goodbye" + std::string(persona.honorific()) + "!";
         notifier_.notify("aymm", "🐈 " + bye, "low");
         say(bye, std::chrono::milliseconds(2500));
-        // Defer the actual quit so the bubble has a chance to render.
-        // Two redraws at 30 Hz is ~67 ms; we give 2 s to be safe.
-        std::thread([this](){
-            std::this_thread::sleep_for(std::chrono::seconds(2));
-            overlay_.quit();
-        }).detach();
+        quit_at_ = PomodoroTimer::Clock::now() + seconds(2);
         return "quitting";
     }
     if (req == "pet:status") {

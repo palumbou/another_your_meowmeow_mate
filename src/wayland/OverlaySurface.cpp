@@ -1,6 +1,8 @@
 #include "aymm/OverlaySurface.hpp"
 
 #include <algorithm>
+#include <array>
+#include <climits>
 #include <cairo/cairo.h>
 #include <cstdlib>
 #include <cstring>
@@ -46,6 +48,23 @@ uint32_t layer_to_proto(OverlayLayer l) {
 
 } // namespace
 
+// A fresh memfd is already transparent. Only pages covered by the artwork
+// need to be written. Keep the previous ink extent separately for each buffer.
+struct ShmFrame {
+    wl_buffer* buffer = nullptr;
+    void* data = MAP_FAILED;
+    size_t bytes = 0;
+    int width = 0, height = 0;
+    bool busy = false;
+    Rect ink;
+    OverlaySurface::OutputSurface* owner = nullptr;
+
+    ~ShmFrame() {
+        if (buffer) wl_buffer_destroy(buffer);
+        if (data != MAP_FAILED) ::munmap(data, bytes);
+    }
+};
+
 struct OverlaySurface::OutputSurface {
     OverlaySurface* parent = nullptr;
     wl_output*      output = nullptr;
@@ -67,10 +86,9 @@ struct OverlaySurface::OutputSurface {
     bool configured = false;
     bool surface_built = false;
 
-    int        shm_fd      = -1;
-    uint8_t*   mapped      = nullptr;
-    size_t     mapped_size = 0;
-    wl_buffer* buffer      = nullptr;
+    std::array<std::unique_ptr<ShmFrame>, 2> frames;
+    Rect presented_ink;
+    bool redraw_pending = true;
 
     // Pointer state: which surface currently has the pointer, and its local
     // position within that surface (in compositor pixels relative to origin).
@@ -148,34 +166,38 @@ const wl_output_listener kOutputListener = {
 
 // ---- buffer + render --------------------------------------------------------
 
-void buffer_release(void*, wl_buffer*) {}
+void buffer_release(void* data, wl_buffer*) {
+    auto* frame = static_cast<ShmFrame*>(data);
+    frame->busy = false;
+    auto* o = frame->owner;
+    render_output_with(o, ImplAccess::impl_of(o->parent));
+}
 const wl_buffer_listener kBufferListener = { buffer_release };
 
-bool ensure_buffer(OverlaySurface::OutputSurface* o, OverlaySurface::Impl* impl) {
-    if (o->width <= 0 || o->height <= 0) return false;
-    const size_t stride = static_cast<size_t>(o->width) * 4;
-    const size_t size   = stride * static_cast<size_t>(o->height);
-    if (o->mapped && o->mapped_size == size) return true;
-
-    if (o->buffer) { wl_buffer_destroy(o->buffer); o->buffer = nullptr; }
-    if (o->mapped) { ::munmap(o->mapped, o->mapped_size); o->mapped = nullptr; o->mapped_size = 0; }
-    if (o->shm_fd >= 0) { ::close(o->shm_fd); o->shm_fd = -1; }
-
-    o->shm_fd = memfd_create_compat("aymm-buf", MFD_CLOEXEC);
-    if (o->shm_fd < 0) return false;
-    if (::ftruncate(o->shm_fd, static_cast<off_t>(size)) < 0) return false;
-    o->mapped = static_cast<uint8_t*>(
-        ::mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_SHARED, o->shm_fd, 0));
-    if (o->mapped == MAP_FAILED) { o->mapped = nullptr; return false; }
-    o->mapped_size = size;
-
-    wl_shm_pool* pool = wl_shm_create_pool(impl->shm, o->shm_fd, static_cast<int32_t>(size));
-    o->buffer = wl_shm_pool_create_buffer(pool, 0, o->width, o->height,
-                                          static_cast<int32_t>(stride),
-                                          WL_SHM_FORMAT_ARGB8888);
-    wl_shm_pool_destroy(pool);
-    wl_buffer_add_listener(o->buffer, &kBufferListener, nullptr);
-    return true;
+std::unique_ptr<ShmFrame> make_frame(OverlaySurface::OutputSurface* o, wl_shm* shm) {
+    const int stride = cairo_format_stride_for_width(CAIRO_FORMAT_ARGB32, o->width);
+    if (stride <= 0 || o->height <= 0 || o->height > INT32_MAX / stride) return {};
+    const int size = stride * o->height;
+    const int fd = memfd_create_compat("aymm-buf", MFD_CLOEXEC);
+    if (fd < 0) return {};
+    auto frame = std::make_unique<ShmFrame>();
+    if (::ftruncate(fd, size) == 0) {
+        frame->data = ::mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    }
+    if (frame->data != MAP_FAILED) {
+        frame->bytes = size;
+        auto* pool = wl_shm_create_pool(shm, fd, size);
+        frame->buffer = wl_shm_pool_create_buffer(pool, 0, o->width, o->height, stride,
+                                                  WL_SHM_FORMAT_ARGB8888);
+        wl_shm_pool_destroy(pool);
+    }
+    ::close(fd);
+    if (!frame->buffer) return {};
+    frame->width = o->width;
+    frame->height = o->height;
+    frame->owner = o;
+    wl_buffer_add_listener(frame->buffer, &kBufferListener, frame.get());
+    return frame;
 }
 
 void frame_done(void* data, wl_callback* cb, uint32_t /*time*/) {
@@ -187,30 +209,50 @@ void frame_done(void* data, wl_callback* cb, uint32_t /*time*/) {
 const wl_callback_listener kFrameListener = { frame_done };
 
 void render_output_with(OverlaySurface::OutputSurface* o, OverlaySurface::Impl* impl) {
-    if (!o->configured) return;
-    if (!ensure_buffer(o, impl)) return;
+    if (!o->configured || o->frame_cb || !o->redraw_pending) return;
+    auto slot = std::find_if(o->frames.begin(), o->frames.end(),
+        [](const auto& frame) { return !frame || !frame->busy; });
+    if (slot == o->frames.end()) return; // a release callback will retry
+    if (!*slot || (*slot)->width != o->width || (*slot)->height != o->height)
+        *slot = make_frame(o, impl->shm);
+    if (!*slot) return;
+    auto& frame = **slot;
 
-    cairo_surface_t* surf = cairo_image_surface_create_for_data(
-        o->mapped, CAIRO_FORMAT_ARGB32, o->width, o->height, o->width * 4);
-    cairo_t* cr = cairo_create(surf);
+    // Record first to obtain the actual ink bounds, including custom sprites,
+    // text, antialiasing and props on either side of an output boundary.
+    cairo_rectangle_t extent{0, 0, double(o->width), double(o->height)};
+    auto* scene = cairo_recording_surface_create(CAIRO_CONTENT_COLOR_ALPHA, &extent);
+    auto* recorder = cairo_create(scene);
+    const auto& draw = o->parent->draw_callback();
+    if (draw) draw(recorder, o->width, o->height, o->origin_x, o->origin_y);
+    cairo_destroy(recorder);
+    double x, y, w, h;
+    cairo_recording_surface_ink_extents(scene, &x, &y, &w, &h);
+    Rect ink{int(x), int(y), int(w), int(h)};
 
-    cairo_set_operator(cr, CAIRO_OPERATOR_SOURCE);
-    cairo_set_source_rgba(cr, 0, 0, 0, 0);
-    cairo_paint(cr);
+    auto* surface = cairo_image_surface_create_for_data(static_cast<uint8_t*>(frame.data),
+        CAIRO_FORMAT_ARGB32, o->width, o->height, o->width * 4);
+    auto* cr = cairo_create(surface);
+    cairo_set_operator(cr, CAIRO_OPERATOR_CLEAR);
+    cairo_rectangle(cr, frame.ink.x, frame.ink.y, frame.ink.w, frame.ink.h);
+    cairo_fill(cr);
     cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
-
-    if (o->parent) {
-        const auto& draw = o->parent->draw_callback();
-        if (draw) draw(cr, o->width, o->height, o->origin_x, o->origin_y);
-    }
-
+    cairo_rectangle(cr, ink.x, ink.y, ink.w, ink.h);
+    cairo_clip(cr);
+    cairo_set_source_surface(cr, scene, 0, 0);
+    cairo_paint(cr);
     cairo_destroy(cr);
-    cairo_surface_finish(surf);
-    cairo_surface_destroy(surf);
+    cairo_surface_destroy(surface);
+    cairo_surface_destroy(scene);
 
-    wl_surface_attach(o->surface, o->buffer, 0, 0);
-    wl_surface_damage_buffer(o->surface, 0, 0, o->width, o->height);
-
+    wl_surface_attach(o->surface, frame.buffer, 0, 0);
+    for (Rect damage : {o->presented_ink, ink}) {
+        if (damage.w > 0 && damage.h > 0)
+            wl_surface_damage(o->surface, damage.x, damage.y, damage.w, damage.h);
+    }
+    frame.ink = o->presented_ink = ink;
+    frame.busy = true;
+    o->redraw_pending = false;
     o->frame_cb = wl_surface_frame(o->surface);
     wl_callback_add_listener(o->frame_cb, &kFrameListener, o);
 
@@ -230,6 +272,7 @@ void layer_configure(void* data, zwlr_layer_surface_v1* surface,
     o->width      = static_cast<int>(width);
     o->height     = static_cast<int>(height);
     o->configured = true;
+    o->redraw_pending = true;
     zwlr_layer_surface_v1_ack_configure(surface, serial);
     if (o->parent) {
         auto* impl = ImplAccess::impl_of(o->parent);
@@ -302,6 +345,9 @@ const wl_pointer_listener kPointerListener = {
     pointer_enter, pointer_leave, pointer_motion, pointer_button,
     pointer_axis, pointer_frame, pointer_axis_source, pointer_axis_stop,
     pointer_axis_discrete, pointer_axis_value120, pointer_axis_relative_direction,
+#ifdef WL_POINTER_WARP_SINCE_VERSION
+    nullptr, // seat bound at v7, below the version that sends warp
+#endif
 };
 
 void seat_capabilities(void* data, wl_seat* seat, uint32_t caps) {
@@ -391,9 +437,7 @@ OverlaySurface::~OverlaySurface() {
         if (o->frame_cb)      wl_callback_destroy(o->frame_cb);
         if (o->layer_surface) zwlr_layer_surface_v1_destroy(o->layer_surface);
         if (o->surface)       wl_surface_destroy(o->surface);
-        if (o->buffer)        wl_buffer_destroy(o->buffer);
-        if (o->mapped)        ::munmap(o->mapped, o->mapped_size);
-        if (o->shm_fd >= 0)   ::close(o->shm_fd);
+        for (auto& frame : o->frames) frame.reset();
     }
     if (impl_->pointer) wl_pointer_release(impl_->pointer);
     if (impl_->seat)    wl_seat_release(impl_->seat);
@@ -409,7 +453,7 @@ void OverlaySurface::set_cat_region(int gx, int gy, int size_px) {
         // Cat center in this output's local coords.
         const int lx = gx - o->origin_x;
         const int ly = gy - o->origin_y;
-        const bool on_output =
+        const bool on_output = size_px > 0 &&
             lx + half >= 0 && lx - half < o->width &&
             ly + half >= 0 && ly - half < o->height;
 
@@ -529,7 +573,8 @@ bool OverlaySurface::dispatch_pending() {
 
 void OverlaySurface::schedule_redraw() {
     for (auto& o : impl_->outputs) {
-        if (!o->frame_cb) render_output_with(o.get(), impl_.get());
+        o->redraw_pending = true;
+        render_output_with(o.get(), impl_.get());
     }
 }
 

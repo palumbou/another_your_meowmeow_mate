@@ -9,7 +9,10 @@
   outputs = { self, nixpkgs, flake-utils }:
     flake-utils.lib.eachDefaultSystem (system:
       let
-        pkgs = import nixpkgs { inherit system; };
+        pkgs = import nixpkgs {
+          inherit system;
+          config.allowUnfreePredicate = pkg: nixpkgs.lib.getName pkg == "aymm";
+        };
         callPkg = queenMode: pkgs.callPackage ./nix/default.nix { inherit queenMode; };
       in {
         packages = {
@@ -27,7 +30,7 @@
 
         devShells.default = pkgs.mkShell {
           packages = with pkgs; [
-            cmake pkg-config wayland wayland-protocols wayland-scanner cairo
+            cmake pkg-config wayland wayland-protocols wayland-scanner cairo pango
             gcc gdb valgrind
           ];
         };

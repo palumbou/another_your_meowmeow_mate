@@ -18,6 +18,7 @@
 #include "aymm/SpriteSheet.hpp"
 
 #include <memory>
+#include <optional>
 
 namespace aymm {
 
@@ -61,6 +62,7 @@ private:
     ActionState             action_;
     int                     last_region_gx_ = -10000, last_region_gy_ = -10000;
     bool                    pet_visible_ = true;
+    std::optional<PomodoroTimer::TimePoint> quit_at_;
 };
 
 } // namespace aymm
