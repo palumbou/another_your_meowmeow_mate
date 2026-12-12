@@ -5,6 +5,13 @@
 Un desktop pet Wayland-native che insegue il cursore su Hyprland — ispirato
 a oneko, senza X11/XWayland nello stack.
 
+```
+                 ╱╲___╱╲
+                ( -    - )       insegue il cursore
+                 |  ⌒  |         livello overlay
+                 ╰─────╯         Pomodoro opzionale
+```
+
 ## Stato
 
 Il gatto insegue il cursore su Hyprland, si siede con la coda in movimento e
