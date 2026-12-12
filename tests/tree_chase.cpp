@@ -20,6 +20,22 @@ int main() {
     std::minstd_rand random{42};
     CursorChaseBehavior chase(cat, pointer, random);
     const auto tree = ChristmasTree::place({-800, 0, 800, 600});
+    if (tree.x != -400 || tree.y != 574 || !tree.contains(-400, 480)) return 1;
+    auto moved = tree;
+    moved.move_to({0, -600, 800, 600}, 200, -300);
+    if (!moved.contains(200, -385) || moved.contains(-400, 480)) return 1;
+    for (auto edge : {TreeSide::Left, TreeSide::Right}) {
+        moved.move_to(moved.output, edge == TreeSide::Left ? -200 : 990, -700);
+        const auto free = edge == TreeSide::Left ? TreeSide::Right : TreeSide::Left;
+        if (moved.y < -405 || moved.has_room(edge) || !moved.has_room(free)) return 1;
+        Pet visitor;
+        visitor.position = moved.play_spot(free);
+        CursorChaseBehavior at_edge(visitor, pointer, random);
+        const auto start = Pet::Clock::now();
+        at_edge.update(start, moved);
+        at_edge.update(start + 6s, moved);
+        if (at_edge.playing_side() != free) return 1;
+    }
     cat.position = tree.play_spot(TreeSide::Left);
     auto now = Pet::Clock::now();
     for (int i = 0; i < 150; ++i) {

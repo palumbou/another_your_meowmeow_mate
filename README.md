@@ -22,17 +22,20 @@ from six colors, including white and black. The example configuration
 in `examples/aymm.conf` starts three cats.
 
 From **November 15 through January 6 inclusive**, the cats wear Santa hats
-and six baubles swing from the branch tips of a lit tree on the primary
-display. After five seconds with the cursor still, the main cat randomly
-picks the bottom left or right bauble to bat with its paw. It picks again
-after each nap. During Pomodoro focus it retires to its basket, the lights
-hold steady and the baubles stop swinging. The season follows local time
-even across midnight.
+and a lit tree appears at the bottom centre of the primary display.
+**Hold the left mouse button and drag** to move it for the rest of the
+session. Then **right-click the tree** and listen for a surprise! 🎄
 
-The cats meow every one to three minutes during ordinary use. Left-click
-the tree to play a short instrumental arrangement of *Jingle Bells*. The
-music and the ElevenLabs meows play offline through `pw-play` (PipeWire)
-or `paplay` (PulseAudio). Set `sound_enabled=false` to mute them.
+Six baubles swing from the branch tips. Leave the pointer still for five
+seconds and the main cat will pick a lower bauble to bat with its paw.
+Near a screen edge it picks the side with room to play. During Pomodoro
+focus the cats rest, the lights hold steady and the baubles stop swinging.
+The season follows local time even across midnight.
+
+By default the group meows once every **20–45 seconds**. Adjust the interval
+with `meow_min_seconds` and `meow_max_seconds`. The music and the ElevenLabs
+meows play offline through `pw-play` (PipeWire) or `paplay` (PulseAudio).
+Set `sound_enabled=false` to mute them. You can still drag the tree.
 
 Custom PNG packs keep their own artwork for the main cat.
 
@@ -101,10 +104,14 @@ aymm --config /etc/aymm/site.conf     # site-wide config
 aymm --config=~/aymm.conf             # = form is also accepted
 ```
 
-The full reference is in the example file. Highlights:
+The example file covers all options, including these settings.
 
 ```ini
-animation_name=neko
+animation_name=default
+cat_count=3
+sound_enabled=true
+meow_min_seconds=20
+meow_max_seconds=45
 behavior=cursor_chase
 cursor_source=hyprland
 movement_speed=8

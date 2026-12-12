@@ -37,7 +37,12 @@ void CursorChaseBehavior::update(Pet::Clock::time_point now, const std::optional
     // Pick once per visit. Travel time must not eat into play or nap time.
     constexpr auto play = 6s, nap = 4s;
     if (!side_ || (arrived_ && now - *arrived_ >= play + nap)) {
-        side_ = std::bernoulli_distribution{}(random_) ? TreeSide::Left : TreeSide::Right;
+        const bool left = tree->has_room(TreeSide::Left);
+        const bool right = tree->has_room(TreeSide::Right);
+        if (left != right)
+            side_ = left ? TreeSide::Left : TreeSide::Right;
+        else
+            side_ = std::bernoulli_distribution{}(random_) ? TreeSide::Left : TreeSide::Right;
         arrived_.reset();
     }
     pet_.target = tree->play_spot(*side_);

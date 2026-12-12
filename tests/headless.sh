@@ -73,6 +73,11 @@ if [[ -f $work/empty.ppm ]]; then
     cmp "$work/empty.ppm" "$work/hidden.ppm"
 fi
 [[ $("$app" toggle) == visible ]]
+if [[ -f $work/empty.ppm ]]; then
+    sleep 0.3
+    grim -t ppm "$work/restored.ppm"
+    if cmp -s "$work/empty.ppm" "$work/restored.ppm"; then echo 'pet did not reappear' >&2; exit 1; fi
+fi
 for step in 'start focus' 'pause paused' 'resume focus' 'skip break' 'stop stopped'; do
     read -r command phase <<< "$step"
     "$app" pomodoro "$command" > /dev/null

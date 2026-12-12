@@ -43,6 +43,7 @@ private:
     void on_tick();
     void update_season();
     void update_input();
+    void on_pointer(OverlaySurface::PointerEvent event, uint32_t button, double gx, double gy);
     bool update_companions(bool initialize = false);
     bool focus() const;
     void draw(const OverlaySurface::Paint& paint, Rect viewport);
@@ -85,6 +86,8 @@ private:
     Pet::Clock::time_point  next_meow_{};
     bool                    christmas_ = false;
     std::optional<ChristmasTree> tree_;
+    std::optional<Vec2>     tree_grab_;
+    bool                    tree_changed_ = false;
     TreeRenderer            tree_art_;
     int                     tree_frame_ = 0;
     std::optional<std::chrono::sys_time<std::chrono::minutes>> scene_minute_;

@@ -127,10 +127,29 @@ bool is_christmas(std::time_t when) {
 }
 
 ChristmasTree ChristmasTree::place(Rect output) {
-    const int margin = std::min(output.w / 2, play_offset + 68);
-    const int x = std::clamp(output.w / 2 + play_offset, margin, output.w - margin);
-    const int y = std::clamp(output.h / 2 + paw_height, std::min(195, output.h), output.h);
-    return {output.x + x, output.y + y};
+    ChristmasTree tree{};
+    tree.move_to(output, output.x + output.w / 2, output.y + output.h - 26);
+    return tree;
+}
+
+void ChristmasTree::move_to(Rect screen, double base_x, double base_y) {
+    output = screen;
+    // Keep the star, swinging ornaments and the cat's basket on screen.
+    const int pad = std::min(86, screen.w / 2);
+    const int top = std::min(195, screen.h);
+    x = screen.x + std::clamp(int(std::lround(base_x)) - screen.x, pad, screen.w - pad);
+    y = screen.y + std::clamp(int(std::lround(base_y)) - screen.y, top, std::max(top, screen.h - 26));
+}
+
+bool ChristmasTree::contains(double gx, double gy) const {
+    for (const auto& area : hit_areas())
+        if (area.contains(gx, gy)) return true;
+    return false;
+}
+
+bool ChristmasTree::has_room(TreeSide side) const {
+    const double cx = play_spot(side).x;
+    return cx >= output.x + 68 && cx <= output.x + output.w - 68;
 }
 
 Vec2 ChristmasTree::play_spot(TreeSide side) const {
@@ -184,8 +203,11 @@ void TreeRenderer::draw(cairo_t* cr, ChristmasTree tree, int frame,
     if (focus) playing.reset();
     constexpr int width = 176, height = 204, base = 198;
     if (phase != phase_ || playing != playing_) {
-        image_.reset(cairo_image_surface_create(CAIRO_FORMAT_ARGB32, width, height));
+        if (!image_) image_.reset(cairo_image_surface_create(CAIRO_FORMAT_ARGB32, width, height));
         auto* ctx = cairo_create(image_.get());
+        cairo_set_operator(ctx, CAIRO_OPERATOR_CLEAR);
+        cairo_paint(ctx);
+        cairo_set_operator(ctx, CAIRO_OPERATOR_OVER);
         draw_christmas_tree(ctx, {width / 2, base}, frame, playing, focus);
         cairo_destroy(ctx);
         phase_ = phase;

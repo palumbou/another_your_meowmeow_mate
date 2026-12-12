@@ -15,7 +15,11 @@ enum class TreeSide { Left, Right };
 // Coordinates are relative to the bottom centre of the pot.
 struct ChristmasTree {
     int x, y;
+    Rect output{};
     static ChristmasTree place(Rect output);
+    void move_to(Rect screen, double base_x, double base_y);
+    bool contains(double gx, double gy) const;
+    bool has_room(TreeSide side) const;
     Vec2 play_spot(TreeSide side) const;
     std::array<Rect, 11> hit_areas() const;
 };
