@@ -40,8 +40,12 @@ spostare l’albero in silenzio.
 
 Il ramo `feature/queen-bianca-mode` personalizza i saluti e i messaggi
 del Pomodoro per l’account Linux `bianca`. I gatti sono gli stessi di `master`.
-In questa versione Bianca è disponibile come archivio dei sorgenti
-`aymm-0.1.6-feature-queen-bianca-mode-source.tar.gz`.
+Per compilare Bianca, scarica il ramo dal repository e segui le istruzioni di build.
+
+```sh
+git clone --single-branch --branch feature/queen-bianca-mode https://github.com/palumbou/another_your_meowmeow_mate.git aymm-bianca
+cd aymm-bianca
+```
 
 I pacchetti PNG personali mantengono il proprio disegno per il gatto principale.
 
@@ -76,9 +80,17 @@ Pacchetti di sistema richiesti:
 | Distro   | Comando |
 |----------|---------|
 | NixOS    | `nix develop` (usa il flake), oppure `nix-shell -p cmake pkg-config wayland wayland-protocols wayland-scanner cairo pango gcc` |
-| Fedora   | `sudo dnf install cmake gcc-c++ pkgconf-pkg-config wayland-devel wayland-protocols-devel cairo-devel pango-devel` |
-| Arch     | `sudo pacman -S --needed base-devel cmake pkgconf wayland wayland-protocols cairo pango` |
+| Fedora   | `sudo dnf install cmake make gcc-c++ pkgconf-pkg-config wayland-devel wayland-protocols-devel cairo-devel pango-devel` |
+| Arch / CachyOS | `sudo pacman -S --needed base-devel cmake pkgconf wayland wayland-protocols cairo pango` |
 | Debian / Ubuntu | `sudo apt install build-essential cmake pkg-config libwayland-dev wayland-protocols libwayland-bin libcairo2-dev libpango1.0-dev` |
+
+Le prove della 0.1.7 su x86_64 coprono Fedora 45, Ubuntu 26.10 e 26.04 LTS,
+Debian 13, Arch Linux, CachyOS e NixOS 26.11. Per l’inseguimento del mouse
+usa una sessione **Hyprland**. GNOME senza layer-shell non visualizza il gatto.
+
+Per l’audio con PipeWire installa `pipewire-utils` su Fedora, `pipewire-bin`
+su Debian e Ubuntu o `pipewire-audio` su Arch e CachyOS. Il pacchetto Nix
+include `pw-play`. In alternativa puoi usare `paplay` con PulseAudio.
 
 ### Nix
 
@@ -219,7 +231,7 @@ La CLI parla col daemon via socket AF_UNIX in
 |---------------------------|--------------|-----------------------------------------------------------------------------------------------------------------|
 | Hyprland                  | ✅ funziona   | usa `hyprctl cursorpos` via socket IPC — nessun permesso speciale                                                |
 | KDE Plasma 6 / KWin       | ❌ no         | KWin usa libinput che fa `EVIOCGRAB` esclusivo sui device input, quindi le `read()` di aymm non vedono niente. Il gatto **viene comunque renderizzato** nella cuccia; semplicemente non può inseguire il mouse. KDE non ha un'API pubblica per la posizione del cursore. |
-| sway / wlroots generico   | ⚠️ non testato | il layer-shell renderizza, `evdev` funziona *se* l'input backend del compositor non fa grab esclusivo (libinput sì, quindi la maggior parte dei wlroots ha lo stesso problema di KDE). L'IPC stile Hyprland non c'è. |
+| sway / wlroots generico   | ⚠️ dipende da evdev | il layer-shell renderizza, `evdev` funziona *se* l'input backend del compositor non fa grab esclusivo (libinput sì, quindi la maggior parte dei wlroots ha lo stesso problema di KDE). L'IPC stile Hyprland non c'è. |
 | GNOME / Mutter            | ❌ niente overlay | Mutter **non** espone `wlr-layer-shell` — aymm esce all'avvio con `compositor missing required globals`. Il gatto non appare mai. Su GNOME, installa un compositor wlroots (Hyprland, sway) per usare aymm. |
 
 **Consiglio pratico su Fedora**: installa Hyprland (`sudo dnf install hyprland`)

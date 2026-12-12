@@ -9,7 +9,7 @@ Scaffolding distro-specifico per pacchettizzare aymm per gli utenti finali.
 | Path                            | Formato / target                                                            |
 |---------------------------------|-----------------------------------------------------------------------------|
 | `desktop/aymm.desktop`          | Entry `.desktop` Freedesktop — integrazione nel launcher.                   |
-| `systemd/aymm.service`          | Unit systemd **user**; usa con `systemctl --user enable aymm`.              |
+| `systemd/aymm.service.in`          | Servizio utente generato con il percorso di installazione CMake.              |
 | `rpm/aymm.spec`                 | Spec RPM per Fedora / RHEL / openSUSE-style.                                |
 | `deb/control`, `deb/rules`      | Metadata + rules del source-package Debian/Ubuntu.                          |
 

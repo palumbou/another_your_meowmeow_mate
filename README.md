@@ -39,8 +39,12 @@ Set `sound_enabled=false` to mute them. You can still drag the tree.
 
 The `feature/queen-bianca-mode` branch personalizes greetings and Pomodoro
 messages for the Linux account `bianca`. The cats are the same as on `master`.
-This release ships Bianca as a source archive named
-`aymm-0.1.6-feature-queen-bianca-mode-source.tar.gz`.
+To build Bianca, clone this branch and follow the build instructions.
+
+```sh
+git clone --single-branch --branch feature/queen-bianca-mode https://github.com/palumbou/another_your_meowmeow_mate.git aymm-bianca
+cd aymm-bianca
+```
 
 Custom PNG packs keep their own artwork for the main cat.
 
@@ -76,9 +80,17 @@ Required system packages:
 | Distro   | Command |
 |----------|---------|
 | NixOS    | `nix develop` (uses the flake), or `nix-shell -p cmake pkg-config wayland wayland-protocols wayland-scanner cairo pango gcc` |
-| Fedora   | `sudo dnf install cmake gcc-c++ pkgconf-pkg-config wayland-devel wayland-protocols-devel cairo-devel pango-devel` |
-| Arch     | `sudo pacman -S --needed base-devel cmake pkgconf wayland wayland-protocols cairo pango` |
+| Fedora   | `sudo dnf install cmake make gcc-c++ pkgconf-pkg-config wayland-devel wayland-protocols-devel cairo-devel pango-devel` |
+| Arch / CachyOS | `sudo pacman -S --needed base-devel cmake pkgconf wayland wayland-protocols cairo pango` |
 | Debian / Ubuntu | `sudo apt install build-essential cmake pkg-config libwayland-dev wayland-protocols libwayland-bin libcairo2-dev libpango1.0-dev` |
+
+The x86_64 test matrix for 0.1.7 covers Fedora 45, Ubuntu 26.10 and 26.04 LTS,
+Debian 13, Arch Linux, CachyOS and NixOS 26.11. For cursor tracking use a
+**Hyprland** session. GNOME without layer-shell cannot display the cat.
+
+For PipeWire audio install `pipewire-utils` on Fedora, `pipewire-bin` on Debian
+and Ubuntu or `pipewire-audio` on Arch and CachyOS. The Nix package includes
+`pw-play`. PulseAudio users can use `paplay` instead.
 
 ### Nix
 
@@ -218,7 +230,7 @@ The CLI talks to the daemon over an AF_UNIX socket at
 |---------------------------|--------------|------------------------------------------------------------------------------------------------------------------|
 | Hyprland                  | ✅ works      | uses `hyprctl cursorpos` over the IPC socket — no permissions needed                                             |
 | KDE Plasma 6 / KWin       | ❌ no         | KWin uses libinput which `EVIOCGRAB`s the input devices exclusively, so aymm's evdev reads return zero events. The cat still **renders** in the basket; it just can't follow the mouse. There is no public KDE API for cursor position. |
-| sway / generic wlroots    | ⚠️ untested  | layer-shell renders fine; `evdev` works *if* the compositor's input backend doesn't grab exclusively (libinput does, so most wlroots compositors hit the same KDE issue). The Hyprland-style IPC is not exposed.                |
+| sway / generic wlroots    | ⚠️ depends on evdev  | layer-shell renders fine; `evdev` works *if* the compositor's input backend doesn't grab exclusively (libinput does, so most wlroots compositors hit the same KDE issue). The Hyprland-style IPC is not exposed.                |
 | GNOME / Mutter            | ❌ no overlay | Mutter does **not** expose `wlr-layer-shell` — aymm exits at startup with `compositor missing required globals`. The cat never appears. Install a wlroots compositor (Hyprland, sway) to use aymm. |
 
 **Practical advice on Fedora**: install Hyprland (`sudo dnf install hyprland`)

@@ -34,8 +34,26 @@ swaymsg -s "${sway_sockets[0]}" -t get_outputs --raw |
         'length == $count and all(.[]; .current_mode.width == $width and .current_mode.height == $height)' >/dev/null
 if [[ ${2:-} != --measure ]] && command -v grim >/dev/null; then
     grim -t ppm "$work/empty.ppm"
+    # With one cat and no cursor, the second monitor must stay clear.
+    if [[ $WLR_HEADLESS_OUTPUTS == 2 && ${AYMM_TEST_CATS:-1} == 1 ]]; then
+        swaymsg -s "${sway_sockets[0]}" -t get_outputs --raw | jq -r '.[].name' > "$work/outputs"
+        while read -r output; do
+            grim -o "$output" -t ppm "$work/$output.empty"
+        done < "$work/outputs"
+    fi
 fi
 printf '%s\n' 'cursor_source=null' 'pomodoro_show_notifications=0' "cat_count=${AYMM_TEST_CATS:-1}" > "$work/pet.conf"
+# Observe playback requests without depending on a running desktop audio server.
+if [[ ${2:-} != --measure ]]; then
+    cat > "$work/pw-play" <<'PLAYER'
+#!/usr/bin/env bash
+[[ -s $1 && $1 == */meow-[123].ogg ]] || exit 1
+printf '%s\n' "$1" > "$XDG_RUNTIME_DIR/meow"
+PLAYER
+    chmod +x "$work/pw-play"
+    export PATH="$work:$PATH"
+    printf '%s\n' sound_enabled=true meow_min_seconds=1 meow_max_seconds=1 >> "$work/pet.conf"
+fi
 "$app" --config "$work/pet.conf" > "$work/pet.log" 2>&1 &
 pet=$!
 for ((i=0; i<100; i++)); do
@@ -65,6 +83,23 @@ if [[ -f $work/empty.ppm ]]; then
     sleep 0.3
     grim -t ppm "$work/visible.ppm"
     if cmp -s "$work/empty.ppm" "$work/visible.ppm"; then echo 'pet did not appear' >&2; exit 1; fi
+fi
+if [[ -f $work/outputs ]]; then
+    changed=0
+    while read -r output; do
+        grim -o "$output" -t ppm "$work/$output.visible"
+        if ! cmp -s "$work/$output.empty" "$work/$output.visible"; then ((++changed)); fi
+    done < "$work/outputs"
+    if ((changed != 1)); then echo "Expected the pet on one output, got $changed" >&2; exit 1; fi
+fi
+for ((i=0; i<80; i++)); do
+    [[ -s $work/meow ]] && break
+    sleep 0.05
+done
+if [[ ! -s $work/meow ]]; then
+    cat "$work/pet.log" >&2
+    echo 'No meow from the running application' >&2
+    exit 1
 fi
 [[ $("$app" toggle) == hidden ]]
 if [[ -f $work/empty.ppm ]]; then

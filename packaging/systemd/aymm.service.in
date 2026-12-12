@@ -5,7 +5,7 @@ After=graphical-session.target
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/aymm
+ExecStart="@CMAKE_INSTALL_FULL_BINDIR@/aymm"
 Restart=on-failure
 RestartSec=2
 

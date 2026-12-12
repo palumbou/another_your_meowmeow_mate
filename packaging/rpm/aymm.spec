@@ -1,11 +1,13 @@
 Name:           aymm
-Version:        0.1.6
+Version:        0.1.7
 Release:        1%{?dist}
 Summary:        Wayland-native desktop pet that chases your cursor under Hyprland
 
 License:        CC-BY-NC-4.0 AND HPND-sell-variant AND MIT
 URL:            https://github.com/palumbou/another_your_meowmeow_mate
-Source0:        %{url}/releases/download/v%{version}/%{name}-%{version}-feature-queen-bianca-mode-source.tar.gz
+# From the checked-out branch, prepare the local source for rpmbuild with
+# git archive --prefix=aymm-%{version}-feature-queen-bianca-mode/ --output=aymm-%{version}-feature-queen-bianca-mode-source.tar.gz HEAD
+Source0:        %{name}-%{version}-feature-queen-bianca-mode-source.tar.gz
 
 BuildRequires:  cmake
 BuildRequires:  gcc-c++

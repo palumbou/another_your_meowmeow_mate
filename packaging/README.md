@@ -9,7 +9,7 @@ Distribution-specific scaffolding to package aymm for end users.
 | Path                            | Format / target                                                  |
 |---------------------------------|------------------------------------------------------------------|
 | `desktop/aymm.desktop`          | Freedesktop `.desktop` entry — application launcher integration. |
-| `systemd/aymm.service`          | systemd **user** unit; pair with `systemctl --user enable aymm`. |
+| `systemd/aymm.service.in`          | User unit generated with the CMake installation path. |
 | `rpm/aymm.spec`                 | RPM spec for Fedora / RHEL / openSUSE-style distros.             |
 | `deb/control`, `deb/rules`      | Debian/Ubuntu source-package metadata + rules.                   |
 

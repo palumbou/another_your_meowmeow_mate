@@ -24,6 +24,10 @@ With Sway, Bash, jq and dbus-run-session available at configure and test time, C
 dbus-run-session -- bash tests/headless.sh build/aymm --measure
 ```
 
+The Wayland test in CTest starts two monitors side by side. With `grim` it
+checks that the cat appears on just one monitor at startup, including when
+the compositor reports logical positions through `xdg-output`.
+
 ## 1. Smoke tests (no Hyprland required)
 
 These work in a plain shell on any Linux:
@@ -147,22 +151,25 @@ match the file name, and set `sprite_dir=...` in your config (or pass
 `--config` pointing at it). See
 [sprite-format.md](sprite-format.md) for the manifest reference.
 
-## 3. About the prebuilt tarballs (`dist/`)
+## 3. Check an extracted package
 
-On NixOS run `nix build .#aymm` from the checkout. The old NixOS tarballs require the exact store paths used at build time. On other distributions, extract the source archive and build from its directory.
+Run the tests as an ordinary user from the source directory. Set `prefix`
+to the extracted directory containing `bin/aymm`. On NixOS follow
+`INSTALL.txt` and use `prefix=./result`. For a custom installation, set
+`-DCMAKE_INSTALL_PREFIX=/path` at configure time. The systemd user unit
+uses this path.
 
 ```sh
-# Fedora
-sudo dnf install cmake gcc-c++ pkgconf-pkg-config wayland-devel \
-                  wayland-protocols-devel cairo-devel pango-devel
-# Ubuntu
-sudo apt install build-essential cmake pkg-config libwayland-dev \
-                  wayland-protocols libwayland-bin libcairo2-dev libpango1.0-dev
-
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build -j
-./build/aymm --version
+prefix=/path/to/unpacked/usr
+"$prefix/bin/aymm" --version
+AYMM_TEST_CATS=3 AYMM_TEST_OUTPUTS=2 dbus-run-session -- bash tests/headless.sh "$prefix/bin/aymm"
 ```
+
+The test requires Sway with `swaymsg`, Bash, jq and `dbus-run-session`.
+With `grim` it also checks the pixels of the virtual desktop. A temporary
+stand-in for `pw-play` verifies that the application locates a meow and
+requests playback. Follow section 2 to test audio output and cursor
+tracking on Hyprland.
 
 ## 4. Compositor compatibility matrix
 
