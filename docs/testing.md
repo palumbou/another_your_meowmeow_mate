@@ -29,19 +29,36 @@ dbus-run-session -- bash tests/headless.sh build/aymm --measure
 These work in a plain shell on any Linux:
 
 ```sh
-./bin/aymm --version
-./bin/aymm --help
-./bin/aymm waybar-status        # JSON, even with no daemon
-USER=bianca ./bin/aymm waybar-status   # only meaningful on the queen branch
+./build/aymm --version
+./build/aymm --help
+./build/aymm waybar-status        # JSON, even with no daemon
 ```
 
 Expected:
 - `--version` prints `aymm <version>+<hash> (<commit-date>)`
 - `waybar-status` prints valid JSON ending in `"percentage":0`
-- On the queen branch: `USER=bianca` or `USER=White` → tooltip says
-  `Queen's Pomodoro: stopped`. Any other username → `Pomodoro: stopped`.
+- With the daemon stopped, the tooltip reads `Pomodoro: stopped`. Only
+  the `feature/queen-bianca-mode` variant shows `Queen's Pomodoro: stopped`
+  for the effective account `bianca`. Check the name with `id -un`.
 
-If you only see this much, the code paths that don't touch Wayland are fine.
+Generate the pose sheet, seasonal scenes and a walk cycle in both directions.
+
+```sh
+cmake --build build --target render_test
+./build/render_test --poses build/cat-poses.png
+./build/render_test --scenes build/scenes.png
+./build/render_test --walk build/walk.png
+```
+
+The `christmas_calendar` test checks that the theme starts at local midnight
+on November 15 and ends at local midnight on January 7.
+The walk sheet shows all eight frames of a stride. To measure a group
+on two virtual 4K outputs:
+
+```sh
+AYMM_TEST_CATS=3 AYMM_TEST_OUTPUTS=2 AYMM_TEST_WIDTH=3840 AYMM_TEST_HEIGHT=2160 \
+  dbus-run-session -- bash tests/headless.sh build/aymm --measure
+```
 
 ## 2. Full test under Hyprland
 
@@ -58,14 +75,15 @@ From a terminal *inside* the Hyprland session, **as your normal user**
 (not via `sudo` or `su -`, which strip Wayland env vars):
 
 ```sh
-./bin/aymm                 # foreground; Ctrl+C to stop
-./bin/aymm --pomodoro      # one-command Pomodoro launch
+./build/aymm -c examples/aymm.conf
 ```
 
-You should see a small **white cat** appear roughly at the center of your
-primary monitor, drawn entirely with Cairo paths. Move your mouse around:
-the cat should chase the cursor and stop ~24 px away (the `idle_distance`
-setting).
+The example starts three cats with different coats. Move the mouse to
+watch the main cat walk. The others move, rest and play independently. During the holiday season, hold it still for five
+seconds and watch the main cat return to bat the bauble. Left-click the
+tree for *Jingle Bells* and right-click the main cat for its activities. Outside
+focus sessions a meow should sound after one to three minutes.
+Set `sound_enabled=false` to test silent mode.
 
 If you have **multiple monitors**, drag the cursor across to a secondary
 output: the pet should appear on the monitor where the cursor is and
@@ -82,13 +100,13 @@ stripped) or outside a Wayland session.
 Open a second terminal (also as your user, inside the Wayland session) and:
 
 ```sh
-./bin/aymm status              # human-readable
-./bin/aymm toggle              # show/hide pet
-./bin/aymm pomodoro start      # focus session
-./bin/aymm pomodoro status     # 'focus 24:59' or similar
-./bin/aymm pomodoro skip       # jump to break — should fire a notification
-./bin/aymm pomodoro stop
-./bin/aymm quit                # daemon exits, cat waves goodbye
+./build/aymm status              # human-readable
+./build/aymm toggle              # show/hide pet
+./build/aymm pomodoro start      # focus session
+./build/aymm pomodoro status     # 'focus 24:59' or similar
+./build/aymm pomodoro skip       # jump to break — should fire a notification
+./build/aymm pomodoro stop
+./build/aymm quit                # daemon exits, cat waves goodbye
 ```
 
 `pomodoro skip` is the fastest way to verify the **notification path**:
@@ -103,8 +121,8 @@ same events.
 While the daemon is running:
 
 ```sh
-./bin/aymm pomodoro start
-./bin/aymm waybar-status        # talks to the daemon now
+./build/aymm pomodoro start
+./build/aymm waybar-status        # talks to the daemon now
 # {"text":"🐈 24:58","tooltip":"Pomodoro: focus session — 24:58 remaining","class":"focus","percentage":0}
 ```
 

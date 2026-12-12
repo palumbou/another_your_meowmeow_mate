@@ -7,7 +7,8 @@
 , wayland-scanner
 , cairo
 , pango
-, queenMode ? false
+, makeWrapper
+, pipewire
 }:
 
 stdenv.mkDerivation (finalAttrs: {
@@ -16,13 +17,12 @@ stdenv.mkDerivation (finalAttrs: {
 
   src = lib.cleanSource ../.;
 
-  nativeBuildInputs = [ cmake pkg-config wayland-scanner ];
+  nativeBuildInputs = [ cmake pkg-config wayland-scanner makeWrapper ];
   buildInputs = [ wayland wayland-protocols cairo pango ];
-
-  cmakeFlags = lib.optional queenMode "-DAYMM_QUEEN_MODE=ON";
 
   doCheck = true;
   postInstall = ''
+    wrapProgram "$out/bin/aymm" --suffix PATH : "${lib.makeBinPath [ pipewire ]}"
     substituteInPlace "$out/lib/systemd/user/aymm.service" \
       --replace-fail /usr/bin/aymm "$out/bin/aymm"
   '';

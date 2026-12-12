@@ -41,18 +41,11 @@ void ActionState::trigger_next(TimePoint now, double cat_x, double cat_y,
             break;
         }
         case Effect::Food:
-            // Bowl sits low (cy+18), where the cat's belly is — the cat
-            // leans down to eat. 38 px to the side keeps it visible in
-            // front without overlapping the head.
-            prop_x = cat_x + sign * 38.0;
-            prop_y = cat_y + 18.0;
+            prop_x = cat_x + sign * 43.0;
+            prop_y = cat_y + 29.0;
             break;
         case Effect::Scratch:
-            // Scratching post is tall (extends from cy-35 to cy+20) so it
-            // needs a much wider clearance than the bowl — otherwise the
-            // post crosses the cat's face. 75 px keeps the post body well
-            // beyond the head + whiskers.
-            prop_x = cat_x + sign * 75.0;
+            prop_x = cat_x + sign * 63.0;
             prop_y = cat_y;
             break;
         case Effect::Purr:

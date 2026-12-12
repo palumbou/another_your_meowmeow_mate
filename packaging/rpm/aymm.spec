@@ -15,6 +15,8 @@ BuildRequires:  wayland-protocols-devel
 BuildRequires:  pkgconfig(cairo)
 BuildRequires:  pkgconfig(pangocairo)
 
+Recommends: pipewire-utils
+
 %description
 Another Your MeowMeow Mate is a Wayland-native desktop pet inspired by oneko. It runs as an
 overlay layer-shell surface and chases the global cursor by polling Hyprland's

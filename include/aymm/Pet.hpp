@@ -3,6 +3,7 @@
 #include "aymm/PetStateMachine.hpp"
 
 #include <chrono>
+#include <optional>
 
 namespace aymm {
 
@@ -26,7 +27,7 @@ public:
     PetStateMachine fsm;
 
     // Move toward target; updates fsm direction/state.
-    void step(Clock::time_point now);
+    void step(Clock::time_point now, std::optional<double> stop_distance = {});
 
     // Direction (8-way) from current pos toward target. NoDirection if at rest.
     Direction direction_to_target() const;

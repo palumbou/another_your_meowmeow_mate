@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run in a private Sway session. --measure samples the daemon on a single 1080p output.
+# Run in a private Sway session. --measure defaults to one 1080p output.
 set -euo pipefail
 app=$(realpath "$1")
 work=$(mktemp -d)
@@ -14,9 +14,11 @@ cleanup() {
 trap cleanup EXIT
 export XDG_RUNTIME_DIR="$work" XDG_CONFIG_HOME="$work/config" XDG_CACHE_HOME="$work/cache"
 export XDG_DATA_HOME="$work/data" XDG_STATE_HOME="$work/state"
-export WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_HEADLESS_OUTPUTS=1 WLR_LIBINPUT_NO_DEVICES=1
+export WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_HEADLESS_OUTPUTS="${AYMM_TEST_OUTPUTS:-1}" WLR_LIBINPUT_NO_DEVICES=1
 unset SWAYSOCK HYPRLAND_INSTANCE_SIGNATURE DISPLAY WAYLAND_DISPLAY
-printf '%s\n' 'output * mode 1920x1080' 'xwayland disable' > "$work/sway.conf"
+width=${AYMM_TEST_WIDTH:-1920}
+height=${AYMM_TEST_HEIGHT:-1080}
+printf '%s\n' "output * mode ${width}x${height}" 'xwayland disable' > "$work/sway.conf"
 sway -c "$work/sway.conf" > "$work/sway.log" 2>&1 &
 compositor=$!
 for ((i=0; i<100; i++)); do
@@ -28,11 +30,12 @@ done
 if [[ -z ${WAYLAND_DISPLAY:-} ]]; then cat "$work/sway.log" >&2; exit 1; fi
 sway_sockets=("$work"/sway-ipc.*.sock)
 swaymsg -s "${sway_sockets[0]}" -t get_outputs --raw |
-    jq -e 'length == 1 and .[0].current_mode.width == 1920 and .[0].current_mode.height == 1080' >/dev/null
+    jq -e --argjson count "$WLR_HEADLESS_OUTPUTS" --argjson width "$width" --argjson height "$height" \
+        'length == $count and all(.[]; .current_mode.width == $width and .current_mode.height == $height)' >/dev/null
 if [[ ${2:-} != --measure ]] && command -v grim >/dev/null; then
     grim -t ppm "$work/empty.ppm"
 fi
-printf '%s\n' 'cursor_source=null' 'pomodoro_show_notifications=0' > "$work/pet.conf"
+printf '%s\n' 'cursor_source=null' 'pomodoro_show_notifications=0' "cat_count=${AYMM_TEST_CATS:-1}" > "$work/pet.conf"
 "$app" --config "$work/pet.conf" > "$work/pet.log" 2>&1 &
 pet=$!
 for ((i=0; i<100; i++)); do
