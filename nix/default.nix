@@ -13,7 +13,7 @@
 
 stdenv.mkDerivation (finalAttrs: {
   pname = "aymm";
-  version = "0.1.6";
+  version = "0.1.7";
 
   src = lib.cleanSource ../.;
 
@@ -23,8 +23,6 @@ stdenv.mkDerivation (finalAttrs: {
   doCheck = true;
   postInstall = ''
     wrapProgram "$out/bin/aymm" --suffix PATH : "${lib.makeBinPath [ pipewire ]}"
-    substituteInPlace "$out/lib/systemd/user/aymm.service" \
-      --replace-fail /usr/bin/aymm "$out/bin/aymm"
   '';
 
   meta = with lib; {

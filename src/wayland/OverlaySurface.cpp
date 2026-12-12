@@ -19,6 +19,7 @@
 
 #include "wlr-layer-shell-unstable-v1-client-protocol.h"
 #include "xdg-shell-client-protocol.h"
+#include "xdg-output-unstable-v1-client-protocol.h"
 
 namespace aymm {
 
@@ -77,6 +78,8 @@ struct ShmFrame {
 struct OverlaySurface::OutputSurface {
     OverlaySurface* parent = nullptr;
     wl_output*      output = nullptr;
+    zxdg_output_v1* logical_output = nullptr;
+    bool            have_logical_position = false;
     uint32_t        global_name = 0;
     std::string     name;
 
@@ -121,6 +124,7 @@ struct OverlaySurface::OutputSurface {
 
     ~OutputSurface() {
         close_layer();
+        if (logical_output) zxdg_output_v1_destroy(logical_output);
         if (output) {
             if (wl_output_get_version(output) >= WL_OUTPUT_RELEASE_SINCE_VERSION)
                 wl_output_release(output);
@@ -135,6 +139,7 @@ struct OverlaySurface::Impl {
     wl_compositor*           compositor  = nullptr;
     wl_shm*                  shm         = nullptr;
     zwlr_layer_shell_v1*     layer_shell = nullptr;
+    zxdg_output_manager_v1*  output_manager = nullptr;
     wl_seat*                 seat        = nullptr;
     wl_pointer*              pointer     = nullptr;
 
@@ -173,12 +178,25 @@ struct ImplAccess {
 
 // ---- wl_output listener -----------------------------------------------------
 
+void set_output_origin(OverlaySurface::OutputSurface* o, int x, int y) {
+    if (o->origin_x == x && o->origin_y == y) return;
+    o->origin_x = x;
+    o->origin_y = y;
+    if (o->configured) {
+        auto* impl = ImplAccess::impl_of(o->parent);
+        o->parent->set_input_regions(impl->regions);
+        o->redraw_pending = true;
+        render_output_with(o, impl);
+    }
+}
+
 void output_geometry(void* data, wl_output*, int32_t x, int32_t y,
                      int32_t /*pw*/, int32_t /*ph*/, int32_t /*subpixel*/,
                      const char*, const char*, int32_t /*transform*/) {
     auto* o = static_cast<OverlaySurface::OutputSurface*>(data);
-    o->origin_x = x;
-    o->origin_y = y;
+    // Some compositors send (0, 0) for every wl_output. The cursor and
+    // layer surfaces use the logical coordinates supplied by xdg-output.
+    if (!o->have_logical_position) set_output_origin(o, x, y);
 }
 void output_mode(void* data, wl_output*, uint32_t flags,
                  int32_t w, int32_t h, int32_t) {
@@ -205,6 +223,24 @@ const wl_output_listener kOutputListener = {
     output_geometry, output_mode, output_done, output_scale,
     output_name, output_description,
 };
+
+const zxdg_output_v1_listener kLogicalOutputListener = {
+    [](void* data, zxdg_output_v1*, int32_t x, int32_t y) {
+        auto* o = static_cast<OverlaySurface::OutputSurface*>(data);
+        o->have_logical_position = true;
+        set_output_origin(o, x, y);
+    },
+    [](void*, zxdg_output_v1*, int32_t, int32_t) {}, // layer configure gives us the surface size
+    [](void*, zxdg_output_v1*) {},
+    [](void* data, zxdg_output_v1*, const char* name) { output_name(data, nullptr, name); },
+    [](void*, zxdg_output_v1*, const char*) {},
+};
+
+void bind_logical_output(OverlaySurface::OutputSurface* o, zxdg_output_manager_v1* manager) {
+    if (!manager || o->logical_output) return;
+    o->logical_output = zxdg_output_manager_v1_get_xdg_output(manager, o->output);
+    zxdg_output_v1_add_listener(o->logical_output, &kLogicalOutputListener, o);
+}
 
 // ---- buffer + render --------------------------------------------------------
 
@@ -473,6 +509,11 @@ void registry_global(void* data, wl_registry* reg, uint32_t name,
         p->layer_shell = static_cast<zwlr_layer_shell_v1*>(
             wl_registry_bind(reg, name, &zwlr_layer_shell_v1_interface,
                              std::min<uint32_t>(version, 4)));
+    } else if (std::strcmp(interface, zxdg_output_manager_v1_interface.name) == 0) {
+        p->output_manager = static_cast<zxdg_output_manager_v1*>(
+            wl_registry_bind(reg, name, &zxdg_output_manager_v1_interface, std::min(version, 3u)));
+        // Registry ordering is arbitrary. Also handle outputs announced before the manager.
+        for (auto& o : p->outputs) bind_logical_output(o.get(), p->output_manager);
     } else if (std::strcmp(interface, wl_output_interface.name) == 0) {
         auto o = std::make_unique<OverlaySurface::OutputSurface>();
         o->parent      = p->parent;
@@ -480,6 +521,7 @@ void registry_global(void* data, wl_registry* reg, uint32_t name,
         o->output      = static_cast<wl_output*>(
             wl_registry_bind(reg, name, &wl_output_interface, std::min<uint32_t>(version, 4)));
         wl_output_add_listener(o->output, &kOutputListener, o.get());
+        bind_logical_output(o.get(), p->output_manager);
         p->outputs.push_back(std::move(o));
     } else if (std::strcmp(interface, wl_seat_interface.name) == 0) {
         p->seat = static_cast<wl_seat*>(
@@ -506,6 +548,7 @@ OverlaySurface::OverlaySurface() : impl_(std::make_unique<Impl>()) { impl_->pare
 OverlaySurface::~OverlaySurface() {
     if (!impl_) return;
     impl_->outputs.clear();
+    if (impl_->output_manager) zxdg_output_manager_v1_destroy(impl_->output_manager);
     if (impl_->pointer) wl_pointer_release(impl_->pointer);
     if (impl_->seat)    wl_seat_release(impl_->seat);
     if (impl_->display) wl_display_disconnect(impl_->display);

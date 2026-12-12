@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 project(aymm
-    VERSION 0.1.6
+    VERSION 0.1.7
     DESCRIPTION "Wayland-native desktop pet that chases your cursor under Hyprland"
     LANGUAGES C CXX)
 
@@ -35,6 +35,10 @@ set(XDG_SHELL_XML   "${WAYLAND_PROTOCOLS_DATADIR}/stable/xdg-shell/xdg-shell.xml
 wayland_protocol_generate(LAYER_SHELL_SRC "${LAYER_SHELL_XML}" wlr-layer-shell-unstable-v1)
 wayland_protocol_generate(XDG_SHELL_SRC   "${XDG_SHELL_XML}"   xdg-shell)
 
+wayland_protocol_generate(XDG_OUTPUT_SRC
+    "${WAYLAND_PROTOCOLS_DATADIR}/unstable/xdg-output/xdg-output-unstable-v1.xml"
+    xdg-output-unstable-v1)
+
 add_library(aymm_core STATIC
     src/app/App.cpp
     src/app/Config.cpp
@@ -61,6 +65,7 @@ add_library(aymm_core STATIC
     src/cli/ControlSocket.cpp
     ${LAYER_SHELL_SRC}
     ${XDG_SHELL_SRC}
+    ${XDG_OUTPUT_SRC}
 )
 
 target_include_directories(aymm_core
@@ -131,10 +136,12 @@ if(BUILD_TESTING)
     find_program(SWAY sway)
     find_program(DBUS_RUN_SESSION dbus-run-session)
     find_program(JQ jq)
-    if(SWAY AND DBUS_RUN_SESSION AND JQ)
+    find_program(SWAYMSG swaymsg)
+    if(SWAY AND SWAYMSG AND DBUS_RUN_SESSION AND JQ)
         add_test(NAME wayland_daemon COMMAND ${DBUS_RUN_SESSION} -- bash
                  ${CMAKE_CURRENT_SOURCE_DIR}/tests/headless.sh $<TARGET_FILE:aymm>)
-        set_tests_properties(wayland_daemon PROPERTIES TIMEOUT 25)
+        set_tests_properties(wayland_daemon PROPERTIES TIMEOUT 25
+                             ENVIRONMENT "AYMM_TEST_OUTPUTS=2;AYMM_TEST_CATS=1")
     endif()
 endif()
 
@@ -145,9 +152,9 @@ foreach(clip IN ITEMS meow-1 meow-2 meow-3 christmas)
 endforeach()
 install(DIRECTORY assets/audio/ DESTINATION ${CMAKE_INSTALL_DATADIR}/aymm/audio)
 install(DIRECTORY assets/sprites/ DESTINATION ${CMAKE_INSTALL_DATADIR}/aymm/sprites)
-install(FILES examples/aymm.conf examples/hyprland-autostart.lua
+install(FILES examples/aymm.conf examples/hyprland-autostart.lua examples/hyprland-autostart.conf
         DESTINATION ${CMAKE_INSTALL_DATADIR}/aymm/examples)
 install(FILES packaging/desktop/aymm.desktop
         DESTINATION ${CMAKE_INSTALL_DATADIR}/applications OPTIONAL)
-install(FILES packaging/systemd/aymm.service
-        DESTINATION lib/systemd/user OPTIONAL)
+configure_file(packaging/systemd/aymm.service.in aymm.service @ONLY)
+install(FILES "${CMAKE_CURRENT_BINARY_DIR}/aymm.service" DESTINATION lib/systemd/user)

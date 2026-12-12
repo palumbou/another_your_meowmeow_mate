@@ -24,6 +24,10 @@ Se Sway, Bash, jq e dbus-run-session sono disponibili durante configurazione ed 
 dbus-run-session -- bash tests/headless.sh build/aymm --measure
 ```
 
+Il test Wayland di CTest avvia due monitor affiancati. Con `grim` verifica
+che all’avvio il gatto compaia su uno solo dei due monitor, anche quando
+il compositor comunica le posizioni logiche tramite `xdg-output`.
+
 ## 1. Smoke test (no Hyprland)
 
 Funzionano in una shell qualsiasi su qualsiasi Linux:
@@ -146,22 +150,25 @@ in `share/aymm/sprites/default/` (accanto a `sheet.conf`), aggiorna
 config (o passa `--config` che la imposta). Vedi
 [sprite-format.it.md](sprite-format.it.md) per la reference del manifest.
 
-## 3. Sui tarball pre-buildati (`dist/`)
+## 3. Verifica del pacchetto estratto
 
-Su NixOS usa `nix build .#aymm` dal checkout. I vecchi tarball NixOS richiedono i percorsi esatti del Nix store usato per la build. Sulle altre distribuzioni, estrai il tarball sorgente e compila dalla sua directory.
+Esegui le prove come utente normale dalla cartella dei sorgenti. Imposta
+`prefix` sul percorso estratto che contiene `bin/aymm`. Per NixOS segui
+`INSTALL.txt` e usa `prefix=./result`. Per installazioni personalizzate imposta
+`-DCMAKE_INSTALL_PREFIX=/percorso` in fase di configurazione. Il servizio
+systemd usa quel percorso.
 
 ```sh
-# Fedora
-sudo dnf install cmake gcc-c++ pkgconf-pkg-config wayland-devel \
-                  wayland-protocols-devel cairo-devel pango-devel
-# Ubuntu
-sudo apt install build-essential cmake pkg-config libwayland-dev \
-                  wayland-protocols libwayland-bin libcairo2-dev libpango1.0-dev
-
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build -j
-./build/aymm --version
+prefix=/path/to/unpacked/usr
+"$prefix/bin/aymm" --version
+AYMM_TEST_CATS=3 AYMM_TEST_OUTPUTS=2 dbus-run-session -- bash tests/headless.sh "$prefix/bin/aymm"
 ```
+
+Il test richiede Sway con `swaymsg`, Bash, jq e `dbus-run-session`.
+Con `grim` controlla anche i pixel del desktop virtuale. Un sostituto
+temporaneo di `pw-play` verifica che il programma trovi un miagolio e
+ne richieda la riproduzione. Per verificare l’uscita audio e il movimento
+del mouse su Hyprland segui le prove della sezione 2.
 
 ## 4. Matrice di compatibilità compositor
 
