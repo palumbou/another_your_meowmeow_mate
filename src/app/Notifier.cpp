@@ -1,5 +1,6 @@
 #include "aymm/Notifier.hpp"
 
+#include <algorithm>
 #include <cerrno>
 #include <cstring>
 #include <iostream>
@@ -50,10 +51,11 @@ void Notifier::notify(std::string_view title,
         return;
     }
 
-    // Reap any previously spawned children non-blockingly so we don't pile up
-    // zombies. notify-send exits quickly.
-    int status = 0;
-    while (::waitpid(-1, &status, WNOHANG) > 0) { /* drain */ }
+    children_.push_back(pid);
+    std::erase_if(children_, [](pid_t child) {
+        const auto done = ::waitpid(child, nullptr, WNOHANG);
+        return done == child || (done < 0 && errno == ECHILD);
+    });
 }
 
 } // namespace aymm

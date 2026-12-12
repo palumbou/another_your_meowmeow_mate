@@ -10,7 +10,8 @@ own configs.
 | File                          | What it is                                                          |
 |-------------------------------|---------------------------------------------------------------------|
 | `aymm.conf`                   | Reference config for aymm itself. Copy to `~/.config/aymm/aymm.conf` and edit, or pass to aymm with `-c examples/aymm.conf`. Every recognized key is documented inline. |
-| `hyprland-autostart.conf`     | Snippet to paste into `~/.config/hypr/hyprland.conf` for autostart and a layer rule.                                          |
+| `hyprland-autostart.lua`     | Snippet to paste into `~/.config/hypr/hyprland.lua` for autostart.                                          |
+| `hyprland-autostart.conf` | Hyprlang (legacy) |
 | `waybar-module.jsonc`         | Drop-in `custom/aymm` module for `~/.config/waybar/config`. Reads JSON from `aymm waybar-status` and wires click actions.    |
 
 To try a snippet without copying:

@@ -2,7 +2,14 @@
 
 namespace aymm {
 
-PomodoroTimer::PomodoroTimer(PomodoroConfig cfg) : cfg_(cfg) {}
+PomodoroTimer::PomodoroTimer(PomodoroConfig cfg) : cfg_(cfg) {
+    const PomodoroConfig defaults;
+    if (cfg_.study_minutes < 1) cfg_.study_minutes = defaults.study_minutes;
+    if (cfg_.break_minutes < 1) cfg_.break_minutes = defaults.break_minutes;
+    if (cfg_.long_break_minutes < 1) cfg_.long_break_minutes = defaults.long_break_minutes;
+    if (cfg_.sessions_before_long_break < 1)
+        cfg_.sessions_before_long_break = defaults.sessions_before_long_break;
+}
 
 std::string_view PomodoroTimer::phase_name(PomodoroPhase p) {
     switch (p) {
@@ -59,9 +66,7 @@ void PomodoroTimer::stop() {
 void PomodoroTimer::skip() {
     if (phase_ == PomodoroPhase::Stopped) return;
     if (phase_ == PomodoroPhase::Paused)  phase_ = paused_phase_;
-    // Force-expire current phase by setting phase_start_ far in the past.
-    phase_start_ = Clock::now() - std::chrono::hours(24);
-    tick(Clock::now());
+    advance(Clock::now());
 }
 
 void PomodoroTimer::toggle() {
@@ -77,7 +82,11 @@ void PomodoroTimer::tick(TimePoint now) {
     const auto elapsed = now - phase_start_;
     if (elapsed < phase_duration(phase_)) return;
 
-    // Phase finished — transition.
+    advance(now);
+}
+
+void PomodoroTimer::advance(TimePoint now) {
+    paused_phase_ = PomodoroPhase::Stopped;
     switch (phase_) {
         case PomodoroPhase::Focus: {
             ++completed_focus_;

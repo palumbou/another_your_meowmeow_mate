@@ -10,7 +10,8 @@ snippet funzionante da incollare nelle tue config.
 | File                          | Cos'è                                                                                                                                  |
 |-------------------------------|----------------------------------------------------------------------------------------------------------------------------------------|
 | `aymm.conf`                   | Config di reference per aymm stesso. Copialo in `~/.config/aymm/aymm.conf` e modificalo, o passalo ad aymm con `-c examples/aymm.conf`. Ogni chiave riconosciuta è documentata inline. |
-| `hyprland-autostart.conf`     | Snippet da incollare in `~/.config/hypr/hyprland.conf` per l'autostart e una layer rule.                                               |
+| `hyprland-autostart.lua`     | Snippet da incollare in `~/.config/hypr/hyprland.lua` per l'autostart.                                               |
+| `hyprland-autostart.conf` | Hyprlang (legacy) |
 | `waybar-module.jsonc`         | Modulo `custom/aymm` da inserire in `~/.config/waybar/config`. Legge JSON da `aymm waybar-status` e cabla le azioni di click.          |
 
 Per provare uno snippet senza copiarlo:

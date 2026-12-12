@@ -52,7 +52,7 @@ void SpeechBubble::draw(cairo_t* cr, double anchor_x, double anchor_y, TimePoint
 
     // Build a Pango layout so emojis get fontconfig-based fallback to a
     // color emoji font (Noto Color Emoji on most systems). Cairo's toy
-    // text API doesn't do that — strings like "Focus time, Queen 🐾"
+    // text API doesn't do that — strings like "Focus time 🐾"
     // would render the paw as a tofu rectangle without Pango.
     PangoLayout* layout = pango_cairo_create_layout(cr);
     pango_layout_set_text(layout, text_.c_str(), -1);

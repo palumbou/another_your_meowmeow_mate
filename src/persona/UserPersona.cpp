@@ -1,9 +1,6 @@
 #include "aymm/UserPersona.hpp"
 
-#include <cctype>
-#include <cstdlib>
 #include <pwd.h>
-#include <string>
 #include <unistd.h>
 
 namespace aymm {
@@ -16,19 +13,6 @@ public:
 };
 
 #ifdef AYMM_QUEEN_MODE
-// Strict, case-insensitive match. We deliberately accept only the exact
-// username "bianca" or its English equivalent "white" — no nicknames or
-// affixed variants — to keep the activation surface tiny and to avoid
-// greeting an unrelated user as Queen by accident.
-bool is_bianca(std::string_view name) {
-    auto lower = [](std::string s) {
-        for (auto& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-        return s;
-    };
-    const std::string n = lower(std::string(name));
-    return n == "bianca" || n == "white";
-}
-
 class QueenPersona : public UserPersona {
 public:
     QueenPersona() : UserPersona("Welcome back, Queen", "Queen's Pomodoro", ", Queen") {}
@@ -50,12 +34,6 @@ public:
 
 } // namespace
 
-std::string current_username() {
-    if (const char* u = std::getenv("USER"); u && *u) return u;
-    if (auto* pw = ::getpwuid(::getuid()); pw && pw->pw_name) return pw->pw_name;
-    return {};
-}
-
 std::string UserPersona::format_phase_tooltip(std::string_view phase_label,
                                               std::string_view time_remaining,
                                               bool paused) const {
@@ -67,16 +45,25 @@ std::string UserPersona::format_phase_tooltip(std::string_view phase_label,
     return out;
 }
 
+bool UserPersona::is_queen_account() {
+#ifdef AYMM_QUEEN_MODE
+    static const bool queen = [] {
+        const auto* account = ::getpwuid(::geteuid());
+        return account && account->pw_name && std::string_view(account->pw_name) == "bianca";
+    }();
+    return queen;
+#else
+    return false;
+#endif
+}
+
 const UserPersona& UserPersona::active() {
 #ifdef AYMM_QUEEN_MODE
-    static const QueenPersona  queen;
-    static const NeutralPersona neutral;
-    return is_bianca(current_username()) ? static_cast<const UserPersona&>(queen)
-                                         : static_cast<const UserPersona&>(neutral);
-#else
+    static const QueenPersona queen;
+    if (is_queen_account()) return queen;
+#endif
     static const NeutralPersona neutral;
     return neutral;
-#endif
 }
 
 } // namespace aymm

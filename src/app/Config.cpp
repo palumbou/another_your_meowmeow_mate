@@ -1,5 +1,6 @@
 #include "aymm/Config.hpp"
 
+#include <algorithm>
 #include <cctype>
 #include <cstdlib>
 #include <fstream>
@@ -88,6 +89,8 @@ std::optional<Config> Config::load(const std::filesystem::path& path) {
         else if (k == "overlay_opacity")      c.overlay_opacity = std::atof(v.c_str());
         else if (k == "monitor")              c.monitor = v;
         else if (k == "surface_size")         c.surface_size = std::atoi(v.c_str());
+        else if (k == "cat_count")            c.cat_count = std::clamp(std::atoi(v.c_str()), 1, 5);
+        else if (k == "sound_enabled")        c.sound_enabled = parse_bool(v);
         else if (k == "enable_waybar_status") c.enable_waybar_status = parse_bool(v);
         else if (k == "enable_pomodoro")      c.enable_pomodoro = parse_bool(v);
         else if (k == "pomodoro_study_minutes")      c.pomodoro_study_minutes = std::atoi(v.c_str());

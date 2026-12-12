@@ -10,24 +10,55 @@ Questa pagina copre tre cose:
    notifiche).
 3. Cosa c'è nei tarball pre-buildati e su che sistemi girano.
 
+Per eseguire i test di regressione dalla root del progetto:
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j
+ctest --test-dir build --output-on-failure
+```
+
+Se Sway, Bash, jq e dbus-run-session sono disponibili durante configurazione ed esecuzione, CTest avvia un desktop virtuale privato e prova visibilità, Pomodoro, Waybar e uscita. Con grim nel PATH verifica anche i pixel prima e dopo aver nascosto il gatto. Per misurare il processo su un output virtuale 1920×1080 usa:
+
+```sh
+dbus-run-session -- bash tests/headless.sh build/aymm --measure
+```
+
 ## 1. Smoke test (no Hyprland)
 
 Funzionano in una shell qualsiasi su qualsiasi Linux:
 
 ```sh
-./bin/aymm --version
-./bin/aymm --help
-./bin/aymm waybar-status        # JSON, anche senza daemon
-USER=bianca ./bin/aymm waybar-status   # rilevante solo sul branch queen
+./build/aymm --version
+./build/aymm --help
+./build/aymm waybar-status        # JSON, anche a daemon fermo
 ```
 
 Atteso:
-- `--version` stampa `aymm 0.1.0+<hash> (<commit-date>)`
+- `--version` stampa `aymm <version>+<hash> (<commit-date>)`
 - `waybar-status` stampa JSON valido che termina con `"percentage":0`
-- Sul branch queen: `USER=bianca` o `USER=White` → tooltip
-  `Queen's Pomodoro: stopped`. Altri username → `Pomodoro: stopped`.
+- A daemon fermo, il tooltip mostra `Pomodoro: stopped`. Solo nella variante
+  `feature/queen-bianca-mode` l’account effettivo `bianca` vede
+  `Queen's Pomodoro: stopped`. Verifica il nome con `id -un`.
 
-Se fin qui va, i code path che non toccano Wayland sono OK.
+Genera le tavole delle pose, delle stagioni e del passo in entrambi i versi.
+
+```sh
+cmake --build build --target render_test
+./build/render_test --poses build/anteprima-gatti.png
+./build/render_test --scenes build/anteprima-scene.png
+./build/render_test --walk build/passi.png
+```
+
+Il test `christmas_calendar` verifica l’inizio del tema alla mezzanotte
+locale del 15 novembre e la fine alla mezzanotte del 7 gennaio.
+La tavola `passi.png` mostra gli otto fotogrammi della camminata.
+Per misurare il gruppo su due monitor virtuali 4K:
+
+```sh
+AYMM_TEST_CATS=3 AYMM_TEST_OUTPUTS=2 AYMM_TEST_WIDTH=3840 AYMM_TEST_HEIGHT=2160 \
+  dbus-run-session -- bash tests/headless.sh build/aymm --measure
+```
 
 ## 2. Test completo su Hyprland
 
@@ -44,13 +75,16 @@ Da un terminale **dentro** la sessione Hyprland, **come tuo utente
 normale** (non via `sudo` o `su -`, che strippano le env Wayland):
 
 ```sh
-./bin/aymm                 # foreground; Ctrl+C per fermare
-./bin/aymm --pomodoro      # avvio Pomodoro one-shot
+./build/aymm -c examples/aymm.conf
 ```
 
-Dovresti vedere un piccolo **gatto bianco** apparire circa al centro del
-monitor primario, disegnato interamente con path Cairo. Muovi il mouse:
-il gatto deve inseguire il cursore e fermarsi a ~24 px (`idle_distance`).
+L’esempio avvia tre gatti con mantelli diversi. Muovi il mouse per
+osservare il passo del primo gatto. Gli altri giocano, riposano e si spostano
+in autonomia. Durante le feste fermati per cinque
+secondi e guarda il gatto principale tornare a colpire la pallina.
+Fai clic con il tasto sinistro sul pino per ascoltare *Jingle Bells* e con il destro
+sul gatto principale per le attività. Fuori dal focus puoi sentire un
+miagolio dopo uno–tre minuti. Con `sound_enabled=false` i gatti restano silenziosi.
 
 Con **più monitor**, trascina il cursore su un output secondario: il pet
 deve apparire sul monitor dove c'è il cursore e sparire dall'altro.
@@ -67,13 +101,13 @@ Apri un secondo terminale (anche quello come tuo utente, dentro la
 sessione Wayland) e:
 
 ```sh
-./bin/aymm status              # leggibile
-./bin/aymm toggle              # mostra/nascondi pet
-./bin/aymm pomodoro start      # focus session
-./bin/aymm pomodoro status     # 'focus 24:59' o simile
-./bin/aymm pomodoro skip       # salta a break — fa partire una notifica
-./bin/aymm pomodoro stop
-./bin/aymm quit                # daemon esce, gatto saluta
+./build/aymm status              # leggibile
+./build/aymm toggle              # mostra/nascondi pet
+./build/aymm pomodoro start      # focus session
+./build/aymm pomodoro status     # 'focus 24:59' o simile
+./build/aymm pomodoro skip       # salta a break — fa partire una notifica
+./build/aymm pomodoro stop
+./build/aymm quit                # daemon esce, gatto saluta
 ```
 
 `pomodoro skip` è il modo più rapido di verificare il path delle
@@ -88,8 +122,8 @@ per gli stessi eventi.
 Mentre il daemon è in esecuzione:
 
 ```sh
-./bin/aymm pomodoro start
-./bin/aymm waybar-status        # adesso parla col daemon
+./build/aymm pomodoro start
+./build/aymm waybar-status        # adesso parla col daemon
 # {"text":"🐈 24:58","tooltip":"Pomodoro: focus session — 24:58 remaining","class":"focus","percentage":0}
 ```
 
@@ -100,16 +134,7 @@ pet, click centrale termina il daemon.
 
 ### 2.4 Autostart Hyprland
 
-Aggiungi a `~/.config/hypr/hyprland.conf`:
-
-```
-exec-once = aymm
-layerrule = blur, aymm
-layerrule = ignorezero, aymm
-```
-
-Riavvia Hyprland (`hyprctl dispatch exit` e re-login, o `hyprctl
-reload` dopo la modifica).
+Per Hyprland 0.57 copia l’[esempio Lua](../examples/hyprland-autostart.lua) in `~/.config/hypr/hyprland.lua`. Il gatto partirà al prossimo accesso. Per le installazioni che usano ancora Hyprlang è disponibile l’[esempio precedente](../examples/hyprland-autostart.conf).
 
 ### 2.5 Sprite sheet custom (opzionale)
 
@@ -121,35 +146,15 @@ config (o passa `--config` che la imposta). Vedi
 
 ## 3. Sui tarball pre-buildati (`dist/`)
 
-`dist/` contiene sei artefatti: source, NixOS e Fedora 43 binari per
-entrambi `master` e `feature/queen-bianca-mode`:
-
-| File                                                                     | Quando usarlo                                |
-|--------------------------------------------------------------------------|----------------------------------------------|
-| `aymm-0.1.0-master-source.tar.gz`                                        | Build da source (qualsiasi distro)           |
-| `aymm-0.1.0-feature-queen-bianca-mode-source.tar.gz`                     | Idem, branch queen                           |
-| `aymm-0.1.0-master-nixos-x86_64.tar.gz`                                  | Esecuzione su **NixOS**, persona master      |
-| `aymm-0.1.0-feature-queen-bianca-mode-nixos-x86_64.tar.gz`               | Esecuzione su **NixOS**, persona queen       |
-| `aymm-0.1.0-master-fedora43-x86_64.tar.gz`                               | Esecuzione su **Fedora 43**, persona master  |
-| `aymm-0.1.0-feature-queen-bianca-mode-fedora43-x86_64.tar.gz`            | Esecuzione su **Fedora 43**, persona queen   |
-
-**Caveat sui binari pre-buildati**: ogni binario è linkato contro le
-runtime library della distro corrispondente. Il binario NixOS dipende
-da path `/nix/store/...` e non gira su Fedora; il binario Fedora dipende
-dalle `libwayland`/`libcairo` di Fedora 43 e non è garantito che giri
-su Fedora più vecchie o altre distro RPM.
-
-Per altre distro, build da source tarball:
+Su NixOS usa `nix build .#aymm` dal checkout. I vecchi tarball NixOS richiedono i percorsi esatti del Nix store usato per la build. Sulle altre distribuzioni, estrai il tarball sorgente e compila dalla sua directory.
 
 ```sh
-tar xzf aymm-0.1.0-master-source.tar.gz
-cd aymm-0.1.0-master
 # Fedora
 sudo dnf install cmake gcc-c++ pkgconf-pkg-config wayland-devel \
-                  wayland-protocols-devel cairo-devel
+                  wayland-protocols-devel cairo-devel pango-devel
 # Ubuntu
 sudo apt install build-essential cmake pkg-config libwayland-dev \
-                  wayland-protocols libwayland-bin libcairo2-dev
+                  wayland-protocols libwayland-bin libcairo2-dev libpango1.0-dev
 
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j
