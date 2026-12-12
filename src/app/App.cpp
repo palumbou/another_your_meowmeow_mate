@@ -124,7 +124,7 @@ App::App(Config cfg, AppOptions opts)
     auto pick = make_cursor_provider(cfg_.cursor_source);
     cursor_ = std::move(pick.provider);
     evdev_  = pick.evdev;
-    chase_  = std::make_unique<CursorChaseBehavior>(pet_, *cursor_);
+    chase_  = std::make_unique<CursorChaseBehavior>(pet_, *cursor_, random_);
 
     pet_.speed         = cfg_.movement_speed;
     pet_.idle_distance = cfg_.idle_distance;
@@ -285,9 +285,13 @@ int App::run() {
             uint64_t exp;
             (void)!::read(tfd, &exp, sizeof(exp));
             const auto previous_pose = pose();
+            const int previous_frame = pet_.fsm.frame();
             const bool had_action = action_.active();
             if (pet_visible_) update_season();
             on_tick();
+            // Keep the pendulums in phase when the pet changes pose or direction.
+            if (tree_ && !focus() && pet_.fsm.frame() != previous_frame)
+                tree_frame_ = (tree_frame_ + 1) % 24;
             const bool friends_moved = pet_visible_ && update_companions();
             if (pet_visible_) update_input();
             const bool has_bubble = bubble_.active();
@@ -315,6 +319,7 @@ void App::on_tick() {
     action_.update(now);
     if (!pet_visible_) return;
     pomodoro_behavior_.apply();
+    if (action_.active() || focus()) chase_->leave_tree();
 
     if (cfg_.sound_enabled) {
         sound_.reap();
@@ -392,7 +397,7 @@ void App::on_tick() {
     }
 
     if (should_chase) {
-        chase_->update(now, tree_ ? std::optional{tree_->play_spot()} : std::nullopt);
+        chase_->update(now, tree_);
     } else {
         pet_.has_target = false;
         pet_.step(now);
@@ -483,15 +488,6 @@ void App::update_season() {
 bool App::focus() const {
     return (pomodoro_.phase() == PomodoroPhase::Paused ? pomodoro_.paused_phase()
                                                        : pomodoro_.phase()) == PomodoroPhase::Focus;
-}
-
-bool App::plays_at_tree() const {
-    if (!tree_ || focus() || action_.active()) return false;
-    const Vec2 spot = tree_->play_spot();
-    const auto state = pet_.fsm.state();
-    return (state == PetState::Idle || state == PetState::Sleep) &&
-           pet_.fsm.frame() % 96 < 64 &&
-           std::hypot(spot.x - pet_.position.x, spot.y - pet_.position.y) < 3.0;
 }
 
 void App::update_input() {
@@ -594,7 +590,7 @@ void App::draw(const OverlaySurface::Paint& paint, Rect viewport) {
     if (!pet_visible_) return;
     if (tree_ && viewport.contains(tree_->x, tree_->y - 1)) {
         paint([&](cairo_t* cr) {
-            tree_art_.draw(cr, *tree_, pet_.fsm.frame(), plays_at_tree(), focus());
+            tree_art_.draw(cr, *tree_, tree_frame_, chase_->playing_side(), focus());
         });
     }
     const Rect nearby{viewport.x - 70, viewport.y - 70, viewport.w + 140, viewport.h + 140};
@@ -624,12 +620,13 @@ void App::draw(const OverlaySurface::Paint& paint, Rect viewport) {
 
 void App::draw_main(cairo_t* cr) {
     const int frame = pet_.fsm.frame();
-    const bool playing = plays_at_tree();
+    const auto playing = chase_->playing_side();
+    const bool from_right = playing == TreeSide::Right;
     if (sheet_ && animations_) {
         const auto* af = animations_->resolve(playing ? PetState::Scratch : pet_.fsm.state(),
-                                              playing ? Direction::E : pet_.fsm.direction());
+                                              pet_.fsm.direction());
         if (playing && (!af || af->frames.empty()))
-            af = animations_->resolve(PetState::Idle, Direction::E);
+            af = animations_->resolve(PetState::Idle, pet_.fsm.direction());
         if (af && !af->frames.empty()) {
             const auto [col, row] = af->frames[pet_.fsm.frame() % af->frames.size()];
             cairo_save(cr);
@@ -637,11 +634,11 @@ void App::draw_main(cairo_t* cr) {
             const double dy = pet_.position.y - sheet_->frame_h() / 2.0;
             cairo_translate(cr, dx, dy);
             if (playing) {
-                const double reach = tree_paw_reach(frame);
-                cairo_translate(cr, reach * std::clamp(46.0 - sheet_->frame_w() / 2.0, 0.0, 46.0),
-                                reach * 9.0);
+                const double reach = tree_paw_reach(tree_frame_);
+                const double step = reach * std::clamp(56.0 - sheet_->frame_w() / 2.0, 0.0, 56.0);
+                cairo_translate(cr, from_right ? -step : step, reach * 9.0);
             }
-            if (af->mirror_x) {
+            if (af->mirror_x != from_right) {
                 cairo_scale(cr, -1, 1);
                 cairo_translate(cr, -static_cast<double>(sheet_->frame_w()), 0);
             }
@@ -656,11 +653,8 @@ void App::draw_main(cairo_t* cr) {
         // The built-in poses share the same scale and origin.
         auto pose = pet_.fsm.state();
         auto direction = pet_.fsm.direction();
-        double reach = playing ? tree_paw_reach(frame) : -1;
-        if (playing) {
-            pose = PetState::Idle;
-            direction = Direction::E;
-        } else if (action_.active() && !pet_.has_target) {
+        double reach = playing ? tree_paw_reach(tree_frame_) : -1;
+        if (action_.active() && !pet_.has_target) {
             pose = PetState::Idle;
             if (action_.current() != ActionState::Effect::Purr)
                 direction = action_.prop_x < pet_.position.x ? Direction::W : Direction::E;

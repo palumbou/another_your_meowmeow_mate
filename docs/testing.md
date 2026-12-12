@@ -79,10 +79,12 @@ From a terminal *inside* the Hyprland session, **as your normal user**
 ```
 
 The example starts three cats with different coats. Move the mouse to
-watch the main cat walk. The others move, rest and play independently. During the holiday season, hold it still for five
-seconds and watch the main cat return to bat the bauble. Left-click the
-tree for *Jingle Bells* and right-click the main cat for its activities. Outside
-focus sessions a meow should sound after one to three minutes.
+watch the main cat walk. The others move, rest and play independently.
+During the holiday season, leave the pointer still for five seconds.
+Check that the main cat faces a lower bauble and only the one
+it touches swings more widely. It may change sides after a nap. Move
+the pointer to interrupt play. Left-click the tree for *Jingle Bells* and
+right-click the main cat for its activities. Outside focus sessions a meow should sound after one to three minutes.
 Set `sound_enabled=false` to test silent mode.
 
 If you have **multiple monitors**, drag the cursor across to a secondary

@@ -22,10 +22,12 @@ from six colors, including white and black. The example configuration
 in `examples/aymm.conf` starts three cats.
 
 From **November 15 through January 6 inclusive**, the cats wear Santa hats
-and a lit Christmas tree stands on the primary output. After five seconds
-with the cursor still, the main cat returns to the tree and bats at its
-bauble between naps. During Pomodoro focus it retires to its basket and the
-lights hold steady. The season follows local time even across midnight.
+and six baubles swing from the branch tips of a lit tree on the primary
+display. After five seconds with the cursor still, the main cat randomly
+picks the bottom left or right bauble to bat with its paw. It picks again
+after each nap. During Pomodoro focus it retires to its basket, the lights
+hold steady and the baubles stop swinging. The season follows local time
+even across midnight.
 
 The cats meow every one to three minutes during ordinary use. Left-click
 the tree to play a short instrumental arrangement of *Jingle Bells*. The

@@ -45,7 +45,6 @@ private:
     void update_input();
     bool update_companions(bool initialize = false);
     bool focus() const;
-    bool plays_at_tree() const;
     void draw(const OverlaySurface::Paint& paint, Rect viewport);
     void draw_main(cairo_t* cr);
     void draw_action(cairo_t* cr);
@@ -63,6 +62,7 @@ private:
     PomodoroBehavior        pomodoro_behavior_;
     std::unique_ptr<CursorProvider> cursor_;
     EvdevCursorProvider*    evdev_ = nullptr;        // non-owning, when active
+    std::minstd_rand        random_{std::random_device{}()};
     std::unique_ptr<CursorChaseBehavior> chase_;
     std::unique_ptr<SpriteSheet> sheet_;
     std::unique_ptr<AnimationResolver> animations_;
@@ -81,12 +81,12 @@ private:
     };
     std::vector<Companion>  companions_;
     CatRenderer             main_art_{4.0, coats.front()};
-    std::minstd_rand        random_{std::random_device{}()};
     SoundPlayer             sound_;
     Pet::Clock::time_point  next_meow_{};
     bool                    christmas_ = false;
     std::optional<ChristmasTree> tree_;
     TreeRenderer            tree_art_;
+    int                     tree_frame_ = 0;
     std::optional<std::chrono::sys_time<std::chrono::minutes>> scene_minute_;
     std::optional<PomodoroTimer::TimePoint> quit_at_;
 };

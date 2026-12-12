@@ -62,7 +62,7 @@ public:
     void schedule_redraw();
 
     // Cat and tree hit areas in compositor-global coordinates.
-    using InputRegions = std::array<Rect, 7>;
+    using InputRegions = std::array<Rect, 12>;
     void set_input_regions(const InputRegions& regions);
     Rect output_at(double x, double y) const;
 

@@ -15,11 +15,12 @@ mantelli diversi fra sei colori, compresi bianco e nero. L’esempio
 `examples/aymm.conf` avvia tre gatti.
 
 Dal **15 novembre al 6 gennaio inclusi** i gatti portano il cappello di
-Babbo Natale. Sul monitor principale sorge un albero illuminato. Dopo cinque
-secondi con il cursore fermo, il gatto principale torna all’albero e dà
-zampate alla pallina, alternando il gioco al riposo. Nel focus del Pomodoro
-si ritira in cuccia e le luci restano fisse. Il tema segue la data locale
-anche se il programma rimane aperto a mezzanotte.
+Babbo Natale. Sulle sei punte dei rami dondolano altrettante palline.
+Dopo cinque secondi con il cursore fermo, il gatto principale sceglie
+a caso la pallina in basso a destra o a sinistra e la tocca con la zampa.
+Dopo un riposino sceglie di nuovo. Nel focus del Pomodoro si ritira in
+cuccia, le luci restano fisse e le palline si fermano. Il tema segue la data
+locale anche se il programma rimane aperto a mezzanotte.
 
 Durante l’uso normale si sente un miagolio ogni uno–tre minuti. Un clic
 sinistro sull’albero avvia un breve arrangiamento strumentale di *Jingle Bells*.

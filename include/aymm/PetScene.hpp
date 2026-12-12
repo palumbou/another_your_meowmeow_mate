@@ -2,32 +2,38 @@
 
 #include "aymm/OverlaySurface.hpp"
 #include "aymm/Pet.hpp"
+#include <array>
 #include <cairo/cairo.h>
 #include <ctime>
 #include <memory>
+#include <optional>
 
 namespace aymm {
 
-// The base of the tree and the spot where the main cat can reach the bauble.
+enum class TreeSide { Left, Right };
+
+// Coordinates are relative to the bottom centre of the pot.
 struct ChristmasTree {
     int x, y;
     static ChristmasTree place(Rect output);
-    Vec2 play_spot() const { return {x - 99.0, y - 45.0}; }
-    std::array<Rect, 6> hit_areas() const;
+    Vec2 play_spot(TreeSide side) const;
+    std::array<Rect, 11> hit_areas() const;
 };
 
 bool is_christmas(std::time_t when);
 double tree_paw_reach(int frame);
-void draw_christmas_tree(cairo_t* cr, ChristmasTree tree, int frame, bool playing, bool focus);
+void draw_christmas_tree(cairo_t* cr, ChristmasTree tree, int frame,
+                         std::optional<TreeSide> playing, bool focus);
 
 class TreeRenderer {
 public:
-    void draw(cairo_t* cr, ChristmasTree tree, int frame, bool playing, bool focus);
+    void draw(cairo_t* cr, ChristmasTree tree, int frame, std::optional<TreeSide> playing, bool focus);
 
 private:
     struct Release { void operator()(cairo_surface_t*) const; };
     std::unique_ptr<cairo_surface_t, Release> image_;
     int phase_ = -1;
+    std::optional<TreeSide> playing_;
 };
 
 } // namespace aymm
