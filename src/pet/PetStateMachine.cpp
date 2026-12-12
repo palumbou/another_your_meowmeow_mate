@@ -46,7 +46,7 @@ void PetStateMachine::set_direction(Direction d, TimePoint now) {
     last_movement_ = now;
 }
 
-void PetStateMachine::tick(TimePoint now) {
+void PetStateMachine::tick(TimePoint now, bool allow_sleep) {
     using namespace std::chrono;
 
     // Auto-advance frame every 125ms (matches oneko default tick).
@@ -63,7 +63,7 @@ void PetStateMachine::tick(TimePoint now) {
             if (now - state_entered_ >= wake_duration) set_state(PetState::Run, now);
             break;
         case PetState::Idle:
-            if (now - last_movement_ >= idle_to_sleep_after) set_state(PetState::Sleep, now);
+            if (allow_sleep && now - last_movement_ >= idle_to_sleep_after) set_state(PetState::Sleep, now);
             break;
         default:
             break;

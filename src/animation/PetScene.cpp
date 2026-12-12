@@ -1,0 +1,143 @@
+#include "aymm/PetScene.hpp"
+#include "Illustration.hpp"
+
+#include <algorithm>
+#include <cmath>
+
+namespace aymm {
+namespace {
+
+using namespace illustration;
+
+void star(cairo_t* cr, double x, double y, double radius) {
+    cairo_new_sub_path(cr);
+    for (int i = 0; i < 10; ++i) {
+        const double a = (i / 5.0 - 0.5) * kPi;
+        const double r = (i % 2 == 0 ? 1.0 : 0.47) * radius;
+        cairo_line_to(cr, x + r * std::cos(a), y + r * std::sin(a));
+    }
+    cairo_close_path(cr);
+    outline(cr, 0xffdc83, 1.1);
+}
+
+void branches(cairo_t* cr, double top, double bottom, double span, unsigned green) {
+    cairo_move_to(cr, 0, top);
+    cairo_curve_to(cr, span * 0.3, top + 5, span * 0.45, bottom - 10, span, bottom - 2);
+    cairo_curve_to(cr, span + 1, bottom + 1, span * 0.75, bottom + 1, span * 0.57, bottom - 1);
+    cairo_curve_to(cr, span * 0.32, bottom + 4, span * 0.12, bottom + 2, 0, bottom + 1);
+    cairo_curve_to(cr, -span * 0.33, bottom + 4, -span * 0.53, bottom + 2, -span * 0.62, bottom);
+    cairo_curve_to(cr, -span * 0.93, bottom + 2, -span - 2, bottom, -span, bottom - 2);
+    cairo_curve_to(cr, -span * 0.6, bottom - 8, -span * 0.3, top + 5, 0, top);
+    outline(cr, green, 1.2);
+}
+
+void tree_art(cairo_t* cr, int frame, bool playing, bool focus) {
+    const double cycle = (frame % 24) * (2 * kPi / 24);
+    cairo_save(cr);
+    cairo_rectangle(cr, -3, -23, 6, 14);
+    fill(cr, 0x99624e);
+    cairo_move_to(cr, -10, -12);
+    cairo_line_to(cr, 10, -12);
+    cairo_line_to(cr, 7.5, 0);
+    cairo_line_to(cr, -7.5, 0);
+    cairo_close_path(cr);
+    outline(cr, 0xc37969, 1.15);
+    branches(cr, -60, -21, 28, 0x457a72);
+    branches(cr, -73, -38, 22, 0x589385);
+    branches(cr, -82, -54, 15, 0x73ac94);
+    star(cr, 0, -83, 7);
+    cairo_move_to(cr, -9, -64);
+    cairo_curve_to(cr, -4, -60, 6, -57, 14, -58);
+    cairo_move_to(cr, -15.5, -46);
+    cairo_curve_to(cr, -7, -39, 8, -39, 20, -42);
+    cairo_move_to(cr, -20.5, -29);
+    cairo_curve_to(cr, -8, -22, 11, -23, 24, -27);
+    stroke(cr, 0x416965, 0.9);
+    struct Bulb { double x, y; unsigned color; };
+    constexpr Bulb bulbs[] = {{-6,-62,0xffdc83},{4,-58,0xffaaa2},{11,-58,0xa9dfe5},
+        {-12,-44,0xaadff0},{-2,-41,0xffb7a0},{8,-40,0xffe194},{17,-42,0xebacc8},
+        {-16,-27,0xffda83},{-5,-24,0xf5aac5},{9,-24,0xb4e3ec},{21,-26,0xffd686}};
+    int index = 0;
+    for (const auto& bulb : bulbs) {
+        const bool bright = !focus && ((frame / 4 + index++) % 3 == 0);
+        if (bright) {
+            cairo_set_source_rgba(cr, 1, 0.88, 0.6, 0.17);
+            cairo_arc(cr, bulb.x, bulb.y, 4.1, 0, 2 * kPi);
+            cairo_fill(cr);
+        }
+        oval(cr, bulb.x, bulb.y, 1.65, 1.95, bulb.color);
+    }
+    // The paw hits the bauble close to the leftmost point of its swing.
+    cairo_save(cr);
+    cairo_translate(cr, -24, -25);
+    cairo_rotate(cr, playing ? 0.36 * std::cos(cycle) : 0.0);
+    cairo_move_to(cr, 0, 0);
+    cairo_line_to(cr, 0, 8.5);
+    stroke(cr, 0xbd925d, 0.95);
+    path_ellipse(cr, 0, 12, 4.4, 4.6);
+    outline(cr, 0xde7180, 0.9);
+    oval(cr, -1.2, 10.6, 0.9, 0.7, 0xffd2bc);
+    cairo_restore(cr);
+    cairo_restore(cr);
+}
+
+} // namespace
+
+bool is_christmas(std::time_t when) {
+    std::tm local{};
+    if (!::localtime_r(&when, &local)) return false;
+    return (local.tm_mon == 10 && local.tm_mday >= 15) ||
+            local.tm_mon == 11 || (local.tm_mon == 0 && local.tm_mday <= 6);
+}
+
+ChristmasTree ChristmasTree::place(Rect output) {
+    const int x = std::clamp(output.w / 2 + 99, 0, std::max(0, output.w - 62));
+    const int y = std::clamp(output.h / 2 + 45, std::min(195, output.h), output.h);
+    return {output.x + x, output.y + y};
+}
+
+std::array<Rect, 6> ChristmasTree::hit_areas() const {
+    return {{{x - 13, y - 193, 26, 42}, {x - 27, y - 151, 54, 45},
+             {x - 43, y - 106, 86, 40}, {x - 61, y - 66, 122, 34},
+             {x - 20, y - 32, 40, 33}, {x - 70, y - 42, 30, 25}}};
+}
+
+double tree_paw_reach(int frame) {
+    const double bow = (1 + std::cos((frame % 24) * (2 * kPi / 24))) * 0.5;
+    return bow * bow * bow;
+}
+
+void draw_christmas_tree(cairo_t* cr, ChristmasTree tree, int frame, bool playing, bool focus) {
+    cairo_save(cr);
+    cairo_translate(cr, tree.x, tree.y);
+    cairo_scale(cr, 2.12, 2.12);
+    cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
+    cairo_set_line_join(cr, CAIRO_LINE_JOIN_ROUND);
+    tree_art(cr, frame, playing, focus);
+    cairo_restore(cr);
+}
+
+void TreeRenderer::Release::operator()(cairo_surface_t* surface) const {
+    cairo_surface_destroy(surface);
+}
+
+void TreeRenderer::draw(cairo_t* cr, ChristmasTree tree, int frame, bool playing, bool focus) {
+    // The lights change every four frames. Only the swinging bauble needs
+    // all 24 phases. Keep one raster while the cats move around the tree.
+    const int phase = focus ? 27 : playing ? frame % 24 : 24 + (frame / 4) % 3;
+    constexpr int width = 158, height = 204, base = 198;
+    if (phase != phase_) {
+        image_.reset(cairo_image_surface_create(CAIRO_FORMAT_ARGB32, width, height));
+        auto* ctx = cairo_create(image_.get());
+        draw_christmas_tree(ctx, {width / 2, base}, frame, playing, focus);
+        cairo_destroy(ctx);
+        phase_ = phase;
+    }
+    const int left = tree.x - width / 2;
+    const int top = tree.y - base;
+    cairo_set_source_surface(cr, image_.get(), left, top);
+    cairo_rectangle(cr, left, top, width, height);
+    cairo_fill(cr);
+}
+
+} // namespace aymm

@@ -16,6 +16,7 @@ Standards-Version: 4.6.2
 Package: aymm
 Architecture: linux-any
 Depends: ${shlibs:Depends}, ${misc:Depends}
+Recommends: pipewire-bin | pulseaudio-utils
 Description: Wayland-native desktop pet (Hyprland-first)
  Another Your MeowMeow Mate is a Wayland-native desktop pet inspired by oneko. It runs as a
  wlr-layer-shell overlay and chases the global cursor by polling Hyprland's

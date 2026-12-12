@@ -56,7 +56,8 @@ struct ShmFrame {
     size_t bytes = 0;
     int width = 0, height = 0;
     bool busy = false;
-    Rect ink;
+    unsigned moves = 0;
+    std::vector<Rect> ink;
     OverlaySurface::OutputSurface* owner = nullptr;
 
     ~ShmFrame() {
@@ -87,7 +88,7 @@ struct OverlaySurface::OutputSurface {
     bool surface_built = false;
 
     std::array<std::unique_ptr<ShmFrame>, 2> frames;
-    Rect presented_ink;
+    std::vector<Rect> presented_ink;
     bool redraw_pending = true;
 
     // Pointer state: which surface currently has the pointer, and its local
@@ -97,7 +98,28 @@ struct OverlaySurface::OutputSurface {
     double pointer_y = 0;
 
     // Last input region we committed, so we can skip redundant updates.
-    int last_region_x = -1, last_region_y = -1, last_region_size = -1;
+    OverlaySurface::InputRegions last_regions{};
+
+    void close_layer() {
+        configured = false;
+        if (frame_cb) wl_callback_destroy(frame_cb);
+        if (layer_surface) zwlr_layer_surface_v1_destroy(layer_surface);
+        if (surface) wl_surface_destroy(surface);
+        frame_cb = nullptr;
+        layer_surface = nullptr;
+        surface = nullptr;
+        for (auto& frame : frames) frame.reset();
+    }
+
+    ~OutputSurface() {
+        close_layer();
+        if (output) {
+            if (wl_output_get_version(output) >= WL_OUTPUT_RELEASE_SINCE_VERSION)
+                wl_output_release(output);
+            else
+                wl_output_destroy(output);
+        }
+    }
 };
 
 struct OverlaySurface::Impl {
@@ -109,6 +131,7 @@ struct OverlaySurface::Impl {
     wl_pointer*              pointer     = nullptr;
 
     std::vector<std::unique_ptr<OutputSurface>> outputs;
+    bool ready = false;
     OverlayLayer  layer = OverlayLayer::Overlay;
     std::string   monitor_request = "auto";
 
@@ -151,6 +174,9 @@ void output_mode(void* data, wl_output*, uint32_t flags,
 void output_done(void* data, wl_output*) {
     auto* o = static_cast<OverlaySurface::OutputSurface*>(data);
     o->geom_done = true;
+    auto* impl = ImplAccess::impl_of(o->parent);
+    if (impl->ready && (impl->monitor_request == "auto" || impl->monitor_request == o->name))
+        build_surface_for(o, impl);
 }
 void output_scale(void*, wl_output*, int32_t) {}
 void output_name(void* data, wl_output*, const char* name) {
@@ -218,39 +244,51 @@ void render_output_with(OverlaySurface::OutputSurface* o, OverlaySurface::Impl* 
     if (!*slot) return;
     auto& frame = **slot;
 
-    // Record first to obtain the actual ink bounds, including custom sprites,
-    // text, antialiasing and props on either side of an output boundary.
-    cairo_rectangle_t extent{0, 0, double(o->width), double(o->height)};
-    auto* scene = cairo_recording_surface_create(CAIRO_CONTENT_COLOR_ALPHA, &extent);
-    auto* recorder = cairo_create(scene);
-    const auto& draw = o->parent->draw_callback();
-    if (draw) draw(recorder, o->width, o->height, o->origin_x, o->origin_y);
-    cairo_destroy(recorder);
-    double x, y, w, h;
-    cairo_recording_surface_ink_extents(scene, &x, &y, &w, &h);
-    Rect ink{int(x), int(y), int(w), int(h)};
-
+    // Clear old trails in the sparse memfd periodically. Only an idle buffer
+    // can be discarded. On unsupported filesystems keep clearing by rectangle.
+    if (frame.moves >= 90) {
+        if (::madvise(frame.data, frame.bytes, MADV_REMOVE) == 0) frame.ink.clear();
+        frame.moves = 0;
+    }
     auto* surface = cairo_image_surface_create_for_data(static_cast<uint8_t*>(frame.data),
         CAIRO_FORMAT_ARGB32, o->width, o->height, o->width * 4);
     auto* cr = cairo_create(surface);
     cairo_set_operator(cr, CAIRO_OPERATOR_CLEAR);
-    cairo_rectangle(cr, frame.ink.x, frame.ink.y, frame.ink.w, frame.ink.h);
+    for (Rect r : frame.ink) cairo_rectangle(cr, r.x, r.y, r.w, r.h);
     cairo_fill(cr);
     cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
-    cairo_rectangle(cr, ink.x, ink.y, ink.w, ink.h);
-    cairo_clip(cr);
-    cairo_set_source_surface(cr, scene, 0, 0);
-    cairo_paint(cr);
+    frame.ink.clear();
+
+    // A single bounding box between widely separated pets can span an entire
+    // 4K monitor. Record and replay each item within its actual ink extents.
+    const Rect viewport{o->origin_x, o->origin_y, o->width, o->height};
+    auto paint = [&](const std::function<void(cairo_t*)>& item) {
+        const cairo_rectangle_t extent{0, 0, double(o->width), double(o->height)};
+        auto* scene = cairo_recording_surface_create(CAIRO_CONTENT_COLOR_ALPHA, &extent);
+        auto* recorder = cairo_create(scene);
+        cairo_translate(recorder, -viewport.x, -viewport.y);
+        item(recorder);
+        cairo_destroy(recorder);
+        double x, y, w, h;
+        cairo_recording_surface_ink_extents(scene, &x, &y, &w, &h);
+        if (w > 0 && h > 0) {
+            frame.ink.push_back({int(x), int(y), int(w), int(h)});
+            cairo_set_source_surface(cr, scene, 0, 0);
+            cairo_rectangle(cr, x, y, w, h);
+            cairo_fill(cr);
+        }
+        cairo_surface_destroy(scene);
+    };
+    const auto& draw = o->parent->draw_callback();
+    if (draw) draw(paint, viewport);
     cairo_destroy(cr);
     cairo_surface_destroy(surface);
-    cairo_surface_destroy(scene);
 
     wl_surface_attach(o->surface, frame.buffer, 0, 0);
-    for (Rect damage : {o->presented_ink, ink}) {
-        if (damage.w > 0 && damage.h > 0)
-            wl_surface_damage(o->surface, damage.x, damage.y, damage.w, damage.h);
-    }
-    frame.ink = o->presented_ink = ink;
+    for (const auto* region : {&o->presented_ink, &frame.ink})
+        for (Rect r : *region) wl_surface_damage(o->surface, r.x, r.y, r.w, r.h);
+    if (frame.ink != o->presented_ink) ++frame.moves;
+    o->presented_ink = frame.ink;
     frame.busy = true;
     o->redraw_pending = false;
     o->frame_cb = wl_surface_frame(o->surface);
@@ -282,7 +320,9 @@ void layer_configure(void* data, zwlr_layer_surface_v1* surface,
 
 void layer_closed(void* data, zwlr_layer_surface_v1*) {
     auto* o = static_cast<OverlaySurface::OutputSurface*>(data);
-    if (o->parent) o->parent->quit();
+    auto* impl = ImplAccess::impl_of(o->parent);
+    if (impl->pointer_focus == o) impl->pointer_focus = nullptr;
+    o->close_layer();
 }
 
 const zwlr_layer_surface_v1_listener kLayerListener = { layer_configure, layer_closed };
@@ -422,7 +462,14 @@ void registry_global(void* data, wl_registry* reg, uint32_t name,
         wl_seat_add_listener(p->seat, &kSeatListener, p);
     }
 }
-void registry_global_remove(void*, wl_registry*, uint32_t) {}
+void registry_global_remove(void* data, wl_registry*, uint32_t name) {
+    auto* impl = static_cast<OverlaySurface::Impl*>(data);
+    std::erase_if(impl->outputs, [&](const auto& output) {
+        if (output->global_name != name) return false;
+        if (impl->pointer_focus == output.get()) impl->pointer_focus = nullptr;
+        return true;
+    });
+}
 const wl_registry_listener kRegistryListener = { registry_global, registry_global_remove };
 
 } // namespace
@@ -433,51 +480,41 @@ OverlaySurface::OverlaySurface() : impl_(std::make_unique<Impl>()) { impl_->pare
 
 OverlaySurface::~OverlaySurface() {
     if (!impl_) return;
-    for (auto& o : impl_->outputs) {
-        if (o->frame_cb)      wl_callback_destroy(o->frame_cb);
-        if (o->layer_surface) zwlr_layer_surface_v1_destroy(o->layer_surface);
-        if (o->surface)       wl_surface_destroy(o->surface);
-        for (auto& frame : o->frames) frame.reset();
-    }
+    impl_->outputs.clear();
     if (impl_->pointer) wl_pointer_release(impl_->pointer);
     if (impl_->seat)    wl_seat_release(impl_->seat);
     if (impl_->display) wl_display_disconnect(impl_->display);
 }
 
-void OverlaySurface::set_cat_region(int gx, int gy, int size_px) {
+void OverlaySurface::set_input_regions(const InputRegions& regions) {
     if (!impl_->compositor) return;
-    const int half = size_px / 2;
     for (auto& o : impl_->outputs) {
         if (!o->configured || !o->surface) continue;
-
-        // Cat center in this output's local coords.
-        const int lx = gx - o->origin_x;
-        const int ly = gy - o->origin_y;
-        const bool on_output = size_px > 0 &&
-            lx + half >= 0 && lx - half < o->width &&
-            ly + half >= 0 && ly - half < o->height;
-
-        int rx = -1, ry = -1, rs = -1;
-        if (on_output) {
-            rx = std::max(0, lx - half);
-            ry = std::max(0, ly - half);
-            rs = size_px;
+        InputRegions local{};
+        for (size_t i = 0; i < regions.size(); ++i) {
+            const Rect r = regions[i];
+            const int x = std::max(0, r.x - o->origin_x);
+            const int y = std::max(0, r.y - o->origin_y);
+            const int w = std::min(o->width, r.x + r.w - o->origin_x) - x;
+            const int h = std::min(o->height, r.y + r.h - o->origin_y) - y;
+            if (w > 0 && h > 0) local[i] = {x, y, w, h};
         }
-        // Skip if region unchanged.
-        if (rx == o->last_region_x && ry == o->last_region_y && rs == o->last_region_size) {
-            continue;
-        }
-        o->last_region_x = rx;
-        o->last_region_y = ry;
-        o->last_region_size = rs;
-
+        if (local == o->last_regions) continue;
+        o->last_regions = local;
         wl_region* region = wl_compositor_create_region(impl_->compositor);
-        if (on_output) wl_region_add(region, rx, ry, rs, rs);
+        for (const Rect r : local)
+            if (r.w) wl_region_add(region, r.x, r.y, r.w, r.h);
         wl_surface_set_input_region(o->surface, region);
         wl_region_destroy(region);
-        // The surface commit happens during the next render — no need to
-        // force one here.
     }
+}
+
+Rect OverlaySurface::output_at(double x, double y) const {
+    for (const auto& o : impl_->outputs) {
+        const Rect r{o->origin_x, o->origin_y, o->width, o->height};
+        if (o->configured && r.contains(x, y)) return r;
+    }
+    return {};
 }
 
 bool OverlaySurface::connect(const Config& cfg, std::string& err) {
@@ -544,6 +581,7 @@ bool OverlaySurface::connect(const Config& cfg, std::string& err) {
         }
     }
 
+    impl_->ready = true;
     for (auto& o : impl_->outputs) build_surface_for(o.get(), impl_.get());
     wl_display_roundtrip(impl_->display); // first configure events
     return true;
@@ -568,7 +606,9 @@ bool OverlaySurface::dispatch_pending() {
     } else {
         wl_display_cancel_read(impl_->display);
     }
-    return wl_display_dispatch_pending(impl_->display) >= 0;
+    if (wl_display_dispatch_pending(impl_->display) < 0) return false;
+    // Hot-plug callbacks may have bound an output or committed a new layer.
+    return wl_display_flush(impl_->display) >= 0 || errno == EAGAIN;
 }
 
 void OverlaySurface::schedule_redraw() {

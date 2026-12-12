@@ -7,12 +7,30 @@ a oneko, senza X11/XWayland nello stack.
 
 ## Stato
 
-**v0.1**. Build verde, CLI e output Waybar funzionanti, overlay Wayland
-e loop di cursor-chase cablati end-to-end su Hyprland. Out of the box,
-senza alcun asset sprite esterno, il pet è un piccolo gatto bianco
-disegnato con path Cairo — testa, orecchie, occhi (con pupille), coda
-che oscilla, animazione delle zampe, posa sleep raggomitolata in una
-cuccia rosa con fiocco e cuoricini.
+Il gatto insegue il cursore su Hyprland, si siede con la coda in movimento e
+si raggomitola nella cuccia rosa. Il gatto singolo è bianco. Imposta
+`cat_count` da 2 a 5 per aggiungere altri gatti. Ognuno sceglie dove
+andare, quando giocare e quando dormire. A ogni avvio il gruppo estrae
+mantelli diversi fra sei colori, compresi bianco e nero. L’esempio
+`examples/aymm.conf` avvia tre gatti.
+
+Dal **15 novembre al 6 gennaio inclusi** i gatti portano il cappello di
+Babbo Natale. Sul monitor principale sorge un albero illuminato. Dopo cinque
+secondi con il cursore fermo, il gatto principale torna all’albero e dà
+zampate alla pallina, alternando il gioco al riposo. Nel focus del Pomodoro
+si ritira in cuccia e le luci restano fisse. Il tema segue la data locale
+anche se il programma rimane aperto a mezzanotte.
+
+Durante l’uso normale si sente un miagolio ogni uno–tre minuti. Un clic
+sinistro sull’albero avvia un breve arrangiamento strumentale di *Jingle Bells*.
+La musica e i miagolii di ElevenLabs funzionano offline tramite `pw-play`
+(PipeWire) o `paplay` (PulseAudio). Imposta `sound_enabled=false` per il silenzio.
+
+Solo nella variante `feature/queen-bianca-mode`, l’account Linux `bianca`
+vede tutto l’anno **Kirby nei panni della Regina Bianca**, con corona e
+scettro, accanto al gatto principale. Due gatti le si strusciano sulle
+guance. I pacchetti PNG personali mantengono il proprio disegno per il
+gatto principale.
 
 ## Perché un pet Wayland-native
 
@@ -46,7 +64,8 @@ Pacchetti di sistema richiesti:
 |----------|---------|
 | NixOS    | `nix develop` (usa il flake), oppure `nix-shell -p cmake pkg-config wayland wayland-protocols wayland-scanner cairo pango gcc` |
 | Fedora   | `sudo dnf install cmake gcc-c++ pkgconf-pkg-config wayland-devel wayland-protocols-devel cairo-devel pango-devel` |
-| Ubuntu   | `sudo apt install build-essential cmake pkg-config libwayland-dev wayland-protocols libwayland-bin libcairo2-dev libpango1.0-dev` |
+| Arch     | `sudo pacman -S --needed base-devel cmake pkgconf wayland wayland-protocols cairo pango` |
+| Debian / Ubuntu | `sudo apt install build-essential cmake pkg-config libwayland-dev wayland-protocols libwayland-bin libcairo2-dev libpango1.0-dev` |
 
 ### Nix
 
@@ -59,7 +78,6 @@ Due opzioni equivalenti su NixOS / sistemi con nix:
 nix build .#aymm          # build
 nix run  .#aymm           # esegui
 nix develop               # shell di sviluppo con tutte le dipendenze
-nix build .#aymm-queen    # build con override Queen persona
 
 # shell.nix (no flake)
 nix-shell                 # legge shell.nix dalla root del progetto
@@ -212,16 +230,15 @@ src/
   animation/      SpriteSheet, Animation     loader PNG + (stato,direzione)→frame
   pomodoro/       PomodoroTimer              timer puro
   waybar/         WaybarStatus               formatter JSON
-  persona/        UserPersona                neutra; variante queen sul branch dedicato
+  persona/        UserPersona                saluti e messaggi del Pomodoro
   cli/            Cli, ControlSocket         parser argv + canale AF_UNIX
 ```
 
 ## Branch
 
-- `master` — persona neutra, mainline supportata.
-- `feature/queen-bianca-mode` — override opt-in che saluta l'utente come
-  "Queen" se lo username di sistema è una variante di Bianca. Vive sul suo
-  branch di proposito, non viene merged in master.
+- `master` offre la stessa esperienza a tutti gli utenti.
+- `feature/queen-bianca-mode` attiva la scena e i saluti regali solo per
+  l’account associato all’UID effettivo `bianca`. Cambiare `$USER` non ha effetto.
 
 ## Licenza
 

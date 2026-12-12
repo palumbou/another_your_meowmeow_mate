@@ -13,16 +13,10 @@
           inherit system;
           config.allowUnfreePredicate = pkg: nixpkgs.lib.getName pkg == "aymm";
         };
-        callPkg = queenMode: pkgs.callPackage ./nix/default.nix { inherit queenMode; };
+        package = pkgs.callPackage ./nix/default.nix {};
       in {
-        packages = {
-          default   = callPkg false;
-          aymm  = callPkg false;
-          # Build with the Queen persona override compiled in. Kept here for
-          # convenience; the upstream branch is feature/queen-bianca-mode.
-          aymm-queen = callPkg true;
-        };
-
+        packages.default = package;
+        packages.aymm = package;
         apps.default = {
           type = "app";
           program = "${self.packages.${system}.default}/bin/aymm";

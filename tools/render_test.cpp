@@ -1,17 +1,113 @@
-// Off-screen smoke test of the procedural cat + speech bubble. Build:
-//   nix-shell -p pkg-config cairo gcc --run \
-//     "g++ -std=c++20 -I include -o build/render_test \
-//        tools/render_test.cpp src/animation/ProceduralCat.cpp \
-//        src/animation/SpeechBubble.cpp src/pet/PetStateMachine.cpp \
-//        \$(pkg-config --cflags --libs cairo)"
-//   ./build/render_test cat.png
+// cmake --build build --target render_test
+// build/render_test cat.png                 # cat and speech bubbles
+// build/render_test --poses cat-poses.png   # native-size artwork on two backgrounds
+// build/render_test --scenes scenes.png     # ordinary and festive scenes
 #include "aymm/ProceduralCat.hpp"
+#include "aymm/PetScene.hpp"
 #include "aymm/SpeechBubble.hpp"
 #include <cairo/cairo.h>
 #include <cstdio>
+#include <string_view>
+
+namespace {
+int save_png(cairo_surface_t* surface, cairo_t* cr, const char* path) {
+    auto status = cairo_status(cr);
+    if (status == CAIRO_STATUS_SUCCESS) status = cairo_surface_write_to_png(surface, path);
+    cairo_destroy(cr);
+    cairo_surface_destroy(surface);
+    if (status != CAIRO_STATUS_SUCCESS) std::fprintf(stderr, "%s\n", cairo_status_to_string(status));
+    return status == CAIRO_STATUS_SUCCESS ? 0 : 1;
+}
+
+int scene_sheet(const char* path) {
+    using namespace aymm;
+    constexpr int width = 470, height = 256;
+    auto* surface = cairo_image_surface_create(CAIRO_FORMAT_RGB24, 2 * width, height);
+    auto* cr = cairo_create(surface);
+    const char* labels[] = {"Gatto bianco", "Natale"};
+    for (int i = 0; i < 2; ++i) {
+        const bool christmas = i == 1;
+        cairo_save(cr);
+        cairo_translate(cr, i * width, 0);
+        if (christmas) cairo_set_source_rgb(cr, 0.13, 0.21, 0.24);
+        else cairo_set_source_rgb(cr, 0.95, 0.93, 0.90);
+        cairo_rectangle(cr, 0, 0, width, height);
+        cairo_fill(cr);
+        const int x = width / 2 - (christmas ? 55 : 0);
+        const ChristmasTree tree{x + 99, 210};
+        if (christmas) draw_christmas_tree(cr, tree, 0, true, false);
+        draw_procedural_cat(cr, x, 165, 4, PetState::Idle, Direction::E, 0,
+                            christmas, coats[0], christmas ? tree_paw_reach(0) : -1);
+        if (christmas) cairo_set_source_rgb(cr, 0.92, 0.94, 0.89);
+        else cairo_set_source_rgb(cr, 0.32, 0.27, 0.31);
+        cairo_set_font_size(cr, 13);
+        cairo_text_extents_t extents;
+        cairo_text_extents(cr, labels[i], &extents);
+        cairo_move_to(cr, (width - extents.width) / 2 - extents.x_bearing, 240);
+        cairo_show_text(cr, labels[i]);
+        cairo_restore(cr);
+    }
+    return save_png(surface, cr, path);
+}
+
+int walk_sheet(const char* path) {
+    using namespace aymm;
+    constexpr int width = 186, height = 156;
+    auto* surface = cairo_image_surface_create(CAIRO_FORMAT_RGB24, 8 * width, 2 * height);
+    auto* cr = cairo_create(surface);
+    cairo_set_source_rgb(cr, 0.95, 0.93, 0.90);
+    cairo_paint(cr);
+    cairo_set_source_rgb(cr, 0.15, 0.18, 0.24);
+    cairo_rectangle(cr, 0, height, 8 * width, height);
+    cairo_fill(cr);
+    for (int i = 0; i < 8; ++i) {
+        const double x = (i + 0.5) * width;
+        draw_procedural_cat(cr, x, 80, 4, PetState::Run, Direction::E, i);
+        draw_procedural_cat(cr, x, 80 + height, 4, PetState::Run, Direction::W, i, false, coats.back());
+    }
+    return save_png(surface, cr, path);
+}
+
+int pose_sheet(const char* path) {
+    using namespace aymm;
+    constexpr int width = 704, row_height = 178;
+    auto* surface = cairo_image_surface_create(CAIRO_FORMAT_RGB24, width, row_height * 2);
+    auto* cr = cairo_create(surface);
+    struct Pose { PetState state; Direction direction; int frame; const char* label; };
+    const Pose poses[] = {
+        {PetState::Idle, Direction::E, 2, "Fermo"},
+        {PetState::Run, Direction::E, 2, "Corsa"},
+        {PetState::Run, Direction::W, 6, "Cambio di verso"},
+        {PetState::Sleep, Direction::None, 4, "Nella cuccia"},
+    };
+    for (int row = 0; row < 2; ++row) {
+        double y = row * row_height;
+        if (row == 0) cairo_set_source_rgb(cr, 0.96, 0.94, 0.90);
+        else cairo_set_source_rgb(cr, 0.13, 0.16, 0.21);
+        cairo_rectangle(cr, 0, y, width, row_height);
+        cairo_fill(cr);
+        for (int i = 0; i < 4; ++i) {
+            double x = (i + 0.5) * width / 4.0;
+            const auto& pose = poses[i];
+            draw_procedural_cat(cr, x, y + 80, 4, pose.state, pose.direction, pose.frame);
+            if (row == 0) cairo_set_source_rgb(cr, 0.31, 0.28, 0.32);
+            else cairo_set_source_rgb(cr, 0.85, 0.87, 0.90);
+            cairo_set_font_size(cr, 12);
+            cairo_text_extents_t extents;
+            cairo_text_extents(cr, pose.label, &extents);
+            cairo_move_to(cr, x - extents.width / 2 - extents.x_bearing, y + 166);
+            cairo_show_text(cr, pose.label);
+        }
+    }
+    return save_png(surface, cr, path);
+}
+} // namespace
 
 int main(int argc, char** argv) {
     using namespace aymm;
+    if (argc == 3 && std::string_view(argv[1]) == "--poses") return pose_sheet(argv[2]);
+    if (argc == 3 && std::string_view(argv[1]) == "--scenes") return scene_sheet(argv[2]);
+    if (argc == 3 && std::string_view(argv[1]) == "--walk") return walk_sheet(argv[2]);
     const int W = 520, H = 150;
     cairo_surface_t* surf = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, W, H);
     cairo_t* cr = cairo_create(surf);
@@ -46,9 +142,5 @@ int main(int argc, char** argv) {
     }
 
     const char* path = (argc > 1) ? argv[1] : "cat.png";
-    cairo_surface_write_to_png(surf, path);
-    cairo_destroy(cr);
-    cairo_surface_destroy(surf);
-    std::printf("wrote %s\n", path);
-    return 0;
+    return save_png(surf, cr, path);
 }
