@@ -5,6 +5,13 @@
 Un desktop pet Wayland-native che insegue il cursore su Hyprland — ispirato
 a oneko, senza X11/XWayland nello stack.
 
+```
+                 ╱╲___╱╲
+                ( -    - )       insegue il cursore
+                 |  ⌒  |         livello overlay
+                 ╰─────╯         Pomodoro opzionale
+```
+
 ## Stato
 
 Il gatto insegue il cursore su Hyprland, si siede con la coda in movimento e
@@ -15,21 +22,26 @@ mantelli diversi fra sei colori, compresi bianco e nero. L’esempio
 `examples/aymm.conf` avvia tre gatti.
 
 Dal **15 novembre al 6 gennaio inclusi** i gatti portano il cappello di
-Babbo Natale. Sul monitor principale sorge un albero illuminato. Dopo cinque
-secondi con il cursore fermo, il gatto principale torna all’albero e dà
-zampate alla pallina, alternando il gioco al riposo. Nel focus del Pomodoro
-si ritira in cuccia e le luci restano fisse. Il tema segue la data locale
-anche se il programma rimane aperto a mezzanotte.
+Babbo Natale e l’albero compare in basso al centro dello schermo principale.
+**Trascinalo con il tasto sinistro** per spostarlo dove vuoi durante la
+sessione. Poi **fai clic destro sull’albero** e ascolta cosa succede! 🎄
 
-Durante l’uso normale si sente un miagolio ogni uno–tre minuti. Un clic
-sinistro sull’albero avvia un breve arrangiamento strumentale di *Jingle Bells*.
+Sulle sei punte dei rami dondolano le palline. Lascia fermo il mouse per
+cinque secondi e il gatto principale sceglierà una delle due più basse.
+Vicino al bordo sceglie il lato con spazio per giocare. Durante il focus
+del Pomodoro i gatti riposano, le luci restano fisse e le palline si fermano.
+Il tema segue la data locale anche a programma aperto.
+
+Di norma sentirai un miagolio ogni **20–45 secondi** per tutto il gruppo.
+Puoi cambiare l’intervallo con `meow_min_seconds` e `meow_max_seconds`.
 La musica e i miagolii di ElevenLabs funzionano offline tramite `pw-play`
-(PipeWire) o `paplay` (PulseAudio). Imposta `sound_enabled=false` per il silenzio.
+(PipeWire) o `paplay` (PulseAudio). Con `sound_enabled=false` puoi ancora
+spostare l’albero in silenzio.
 
 Il ramo `feature/queen-bianca-mode` personalizza i saluti e i messaggi
 del Pomodoro per l’account Linux `bianca`. I gatti sono gli stessi di `master`.
 In questa versione Bianca è disponibile come archivio dei sorgenti
-`aymm-0.1.5-feature-queen-bianca-mode-source.tar.gz`.
+`aymm-0.1.6-feature-queen-bianca-mode-source.tar.gz`.
 
 I pacchetti PNG personali mantengono il proprio disegno per il gatto principale.
 
@@ -97,10 +109,14 @@ aymm --config /etc/aymm/site.conf     # config a livello sistema
 aymm --config=~/aymm.conf             # accetta anche la forma con =
 ```
 
-La reference completa è nel file di esempio. Estratto:
+Il file di esempio contiene tutte le opzioni, tra cui queste impostazioni.
 
 ```ini
-animation_name=neko
+animation_name=default
+cat_count=3
+sound_enabled=true
+meow_min_seconds=20
+meow_max_seconds=45
 behavior=cursor_chase
 cursor_source=hyprland
 movement_speed=8

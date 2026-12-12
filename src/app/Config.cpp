@@ -91,6 +91,8 @@ std::optional<Config> Config::load(const std::filesystem::path& path) {
         else if (k == "surface_size")         c.surface_size = std::atoi(v.c_str());
         else if (k == "cat_count")            c.cat_count = std::clamp(std::atoi(v.c_str()), 1, 5);
         else if (k == "sound_enabled")        c.sound_enabled = parse_bool(v);
+        else if (k == "meow_min_seconds")     c.meow_min_seconds = std::clamp(std::atoi(v.c_str()), 1, 3600);
+        else if (k == "meow_max_seconds")     c.meow_max_seconds = std::clamp(std::atoi(v.c_str()), 1, 3600);
         else if (k == "enable_waybar_status") c.enable_waybar_status = parse_bool(v);
         else if (k == "enable_pomodoro")      c.enable_pomodoro = parse_bool(v);
         else if (k == "pomodoro_study_minutes")      c.pomodoro_study_minutes = std::atoi(v.c_str());
@@ -103,6 +105,7 @@ std::optional<Config> Config::load(const std::filesystem::path& path) {
         else if (k == "pomodoro_focus_corner")        c.pomodoro_focus_corner = parse_focus_corner(v);
         else if (k == "pomodoro_focus_padding")       c.pomodoro_focus_padding = std::atoi(v.c_str());
     }
+    c.meow_max_seconds = std::max(c.meow_min_seconds, c.meow_max_seconds);
     return c;
 }
 

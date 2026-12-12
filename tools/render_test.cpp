@@ -21,23 +21,24 @@ int save_png(cairo_surface_t* surface, cairo_t* cr, const char* path) {
 
 int scene_sheet(const char* path) {
     using namespace aymm;
-    constexpr int width = 470, height = 256;
-    auto* surface = cairo_image_surface_create(CAIRO_FORMAT_RGB24, 2 * width, height);
+    constexpr int width = 306, height = 256;
+    auto* surface = cairo_image_surface_create(CAIRO_FORMAT_RGB24, 3 * width, height);
     auto* cr = cairo_create(surface);
-    const char* labels[] = {"Gatto bianco", "Natale"};
-    for (int i = 0; i < 2; ++i) {
-        const bool christmas = i == 1;
+    const char* labels[] = {"Gatto bianco", "Natale · sinistra", "Natale · destra"};
+    for (int i = 0; i < 3; ++i) {
+        const bool christmas = i != 0;
         cairo_save(cr);
         cairo_translate(cr, i * width, 0);
         if (christmas) cairo_set_source_rgb(cr, 0.13, 0.21, 0.24);
         else cairo_set_source_rgb(cr, 0.95, 0.93, 0.90);
         cairo_rectangle(cr, 0, 0, width, height);
         cairo_fill(cr);
-        const int x = width / 2 - (christmas ? 55 : 0);
-        const ChristmasTree tree{x + 99, 210};
-        if (christmas) draw_christmas_tree(cr, tree, 0, true, false);
-        draw_procedural_cat(cr, x, 165, 4, PetState::Idle, Direction::E, 0,
-                            christmas, coats[0], christmas ? tree_paw_reach(0) : -1);
+        const auto side = i == 2 ? TreeSide::Right : TreeSide::Left;
+        const ChristmasTree tree{width / 2 + (i == 2 ? -55 : 55), 210};
+        const auto spot = christmas ? tree.play_spot(side) : Vec2{width / 2.0, 167};
+        if (christmas) draw_christmas_tree(cr, tree, 0, side, false);
+        draw_procedural_cat(cr, spot.x, spot.y, 4, PetState::Idle, i == 2 ? Direction::W : Direction::E,
+                            0, christmas, coats[0], christmas ? tree_paw_reach(0) : -1);
         if (christmas) cairo_set_source_rgb(cr, 0.92, 0.94, 0.89);
         else cairo_set_source_rgb(cr, 0.32, 0.27, 0.31);
         cairo_set_font_size(cr, 13);

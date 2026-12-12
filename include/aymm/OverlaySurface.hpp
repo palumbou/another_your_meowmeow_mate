@@ -46,12 +46,12 @@ public:
     void set_draw(DrawFn fn) { draw_ = std::move(fn); }
     const DrawFn& draw_callback() const { return draw_; }
 
-    // (button_code, gx, gy) — button_code uses Linux input-event-codes
-    // (BTN_LEFT=0x110, BTN_RIGHT=0x111, BTN_MIDDLE=0x112). (gx, gy) is the
-    // compositor-global pointer position when the button was pressed.
-    using ButtonFn = std::function<void(uint32_t, double, double)>;
-    void set_button_callback(ButtonFn fn) { button_cb_ = std::move(fn); }
-    const ButtonFn& button_callback() const { return button_cb_; }
+    enum class PointerEvent { Press, Motion, Release, Cancel };
+    // Linux button codes and compositor-global coordinates. Motion and
+    // cancellation do not carry a button code.
+    using PointerFn = std::function<void(PointerEvent, uint32_t, double, double)>;
+    void set_pointer_callback(PointerFn fn) { pointer_cb_ = std::move(fn); }
+    const PointerFn& pointer_callback() const { return pointer_cb_; }
 
     int run();
     void quit() { should_quit_ = true; }
@@ -62,7 +62,7 @@ public:
     void schedule_redraw();
 
     // Cat and tree hit areas in compositor-global coordinates.
-    using InputRegions = std::array<Rect, 7>;
+    using InputRegions = std::array<Rect, 12>;
     void set_input_regions(const InputRegions& regions);
     Rect output_at(double x, double y) const;
 
@@ -83,7 +83,7 @@ public:
 private:
     std::unique_ptr<Impl> impl_;
     DrawFn   draw_;
-    ButtonFn button_cb_;
+    PointerFn pointer_cb_;
     bool should_quit_ = false;
 };
 

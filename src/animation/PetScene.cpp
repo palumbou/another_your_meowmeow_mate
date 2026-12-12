@@ -31,7 +31,45 @@ void branches(cairo_t* cr, double top, double bottom, double span, unsigned gree
     outline(cr, green, 1.2);
 }
 
-void tree_art(cairo_t* cr, int frame, bool playing, bool focus) {
+constexpr double scale = 2.12;
+constexpr int play_offset = 116;
+constexpr int paw_height = 43;
+
+struct Ornament {
+    double x, y, length, radius, phase;
+    unsigned color, shade;
+    std::optional<TreeSide> target = {};
+};
+
+constexpr Ornament ornaments[] = {
+    {-14.6, -56, 9.0, 3.2, 0.8, 0xf3b84e, 0xd98036},
+    { 14.6, -56, 9.0, 3.2, 3.4, 0xec7889, 0xc3465d},
+    {-21.6, -40, 9.6, 3.7, 4.2, 0x86dced, 0x4d95bd},
+    { 21.6, -40, 9.6, 3.7, 1.5, 0xf3b84e, 0xd98036},
+    {-27.5, -23, 11.5, 4.4, 0.0, 0xec7889, 0xc3465d, TreeSide::Left},
+    { 27.5, -23, 11.5, 4.4, 3.1, 0x86dced, 0x4d95bd, TreeSide::Right},
+};
+
+void bauble(cairo_t* cr, const Ornament& ball, double angle) {
+    cairo_save(cr);
+    cairo_translate(cr, ball.x, ball.y);
+    cairo_rotate(cr, angle);
+    cairo_move_to(cr, 0, 0);
+    cairo_line_to(cr, 0, ball.length);
+    stroke(cr, 0xf6d692, 0.78);
+    cairo_translate(cr, 0, ball.length);
+    const double r = ball.radius;
+    cairo_rectangle(cr, -1.35, -r - 1.1, 2.7, 1.9);
+    outline(cr, 0xffdc83, 0.45);
+    path_ellipse(cr, 0, 0, r, r);
+    outline(cr, ball.shade, 0.72);
+    oval(cr, -0.10 * r, -0.16 * r, 0.86 * r, 0.79 * r, ball.color);
+    oval(cr, -0.36 * r, -0.42 * r, 0.24 * r, 0.20 * r, 0xfff5dc);
+    oval(cr, 0.44 * r, 0.32 * r, 0.11 * r, 0.11 * r, 0xfff5dc);
+    cairo_restore(cr);
+}
+
+void tree_art(cairo_t* cr, int frame, std::optional<TreeSide> playing, bool focus) {
     const double cycle = (frame % 24) * (2 * kPi / 24);
     cairo_save(cr);
     cairo_rectangle(cr, -3, -23, 6, 14);
@@ -55,8 +93,8 @@ void tree_art(cairo_t* cr, int frame, bool playing, bool focus) {
     stroke(cr, 0x416965, 0.9);
     struct Bulb { double x, y; unsigned color; };
     constexpr Bulb bulbs[] = {{-6,-62,0xffdc83},{4,-58,0xffaaa2},{11,-58,0xa9dfe5},
-        {-12,-44,0xaadff0},{-2,-41,0xffb7a0},{8,-40,0xffe194},{17,-42,0xebacc8},
-        {-16,-27,0xffda83},{-5,-24,0xf5aac5},{9,-24,0xb4e3ec},{21,-26,0xffd686}};
+        {-12,-44,0xaadff0},{-2,-41,0xffb7a0},{8,-40,0xffe194},{15,-42,0xebacc8},
+        {-16,-27,0xffda83},{-5,-24,0xf5aac5},{9,-24,0xb4e3ec},{16,-26,0xffd686}};
     int index = 0;
     for (const auto& bulb : bulbs) {
         const bool bright = !focus && ((frame / 4 + index++) % 3 == 0);
@@ -67,17 +105,15 @@ void tree_art(cairo_t* cr, int frame, bool playing, bool focus) {
         }
         oval(cr, bulb.x, bulb.y, 1.65, 1.95, bulb.color);
     }
-    // The paw hits the bauble close to the leftmost point of its swing.
-    cairo_save(cr);
-    cairo_translate(cr, -24, -25);
-    cairo_rotate(cr, playing ? 0.36 * std::cos(cycle) : 0.0);
-    cairo_move_to(cr, 0, 0);
-    cairo_line_to(cr, 0, 8.5);
-    stroke(cr, 0xbd925d, 0.95);
-    path_ellipse(cr, 0, 12, 4.4, 4.6);
-    outline(cr, 0xde7180, 0.9);
-    oval(cr, -1.2, 10.6, 0.9, 0.7, 0xffd2bc);
-    cairo_restore(cr);
+    // A hit pushes the selected lower ornament inwards. Its extra swing
+    // dies away before the paw reaches out again at the next cycle.
+    const double impulse = 0.64 * std::sin(2 * cycle) * std::exp(-0.36 * cycle);
+    for (const auto& ball : ornaments) {
+        double angle = 0.16 * std::sin(cycle + ball.phase);
+        if (playing && ball.target == playing)
+            angle += playing == TreeSide::Left ? -impulse : impulse;
+        bauble(cr, ball, focus ? 0 : angle);
+    }
     cairo_restore(cr);
 }
 
@@ -91,15 +127,53 @@ bool is_christmas(std::time_t when) {
 }
 
 ChristmasTree ChristmasTree::place(Rect output) {
-    const int x = std::clamp(output.w / 2 + 99, 0, std::max(0, output.w - 62));
-    const int y = std::clamp(output.h / 2 + 45, std::min(195, output.h), output.h);
-    return {output.x + x, output.y + y};
+    ChristmasTree tree{};
+    tree.move_to(output, output.x + output.w / 2, output.y + output.h - 26);
+    return tree;
 }
 
-std::array<Rect, 6> ChristmasTree::hit_areas() const {
-    return {{{x - 13, y - 193, 26, 42}, {x - 27, y - 151, 54, 45},
-             {x - 43, y - 106, 86, 40}, {x - 61, y - 66, 122, 34},
-             {x - 20, y - 32, 40, 33}, {x - 70, y - 42, 30, 25}}};
+void ChristmasTree::move_to(Rect screen, double base_x, double base_y) {
+    output = screen;
+    // Keep the star, swinging ornaments and the cat's basket on screen.
+    const int pad = std::min(86, screen.w / 2);
+    const int top = std::min(195, screen.h);
+    x = screen.x + std::clamp(int(std::lround(base_x)) - screen.x, pad, screen.w - pad);
+    y = screen.y + std::clamp(int(std::lround(base_y)) - screen.y, top, std::max(top, screen.h - 26));
+}
+
+bool ChristmasTree::contains(double gx, double gy) const {
+    for (const auto& area : hit_areas())
+        if (area.contains(gx, gy)) return true;
+    return false;
+}
+
+bool ChristmasTree::has_room(TreeSide side) const {
+    const double cx = play_spot(side).x;
+    return cx >= output.x + 68 && cx <= output.x + output.w - 68;
+}
+
+Vec2 ChristmasTree::play_spot(TreeSide side) const {
+    return {x + (side == TreeSide::Left ? -1.0 : 1.0) * play_offset, double(y - paw_height)};
+}
+
+std::array<Rect, 11> ChristmasTree::hit_areas() const {
+    std::array<Rect, 11> areas{{
+        {x - 13, y - 193, 26, 42}, {x - 27, y - 151, 54, 45},
+        {x - 43, y - 106, 86, 40}, {x - 61, y - 66, 122, 34},
+        {x - 20, y - 32, 40, 33}
+    }};
+    // Cover the swept arcs without changing the Wayland input region per frame.
+    constexpr size_t canopy_and_pot = 5;
+    static_assert(canopy_and_pot + std::size(ornaments) == areas.size());
+    static_assert(areas.size() + 1 == OverlaySurface::InputRegions{}.size());
+    size_t i = canopy_and_pot;
+    for (const auto& ball : ornaments) {
+        const int half = ball.target ? 26 : 13;
+        const int cx = x + std::lround(scale * ball.x);
+        const int cy = y + std::lround(scale * (ball.y + ball.length));
+        areas[i++] = {cx - half, cy - 15, 2 * half, 26};
+    }
+    return areas;
 }
 
 double tree_paw_reach(int frame) {
@@ -107,10 +181,11 @@ double tree_paw_reach(int frame) {
     return bow * bow * bow;
 }
 
-void draw_christmas_tree(cairo_t* cr, ChristmasTree tree, int frame, bool playing, bool focus) {
+void draw_christmas_tree(cairo_t* cr, ChristmasTree tree, int frame,
+                         std::optional<TreeSide> playing, bool focus) {
     cairo_save(cr);
     cairo_translate(cr, tree.x, tree.y);
-    cairo_scale(cr, 2.12, 2.12);
+    cairo_scale(cr, scale, scale);
     cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
     cairo_set_line_join(cr, CAIRO_LINE_JOIN_ROUND);
     tree_art(cr, frame, playing, focus);
@@ -121,17 +196,22 @@ void TreeRenderer::Release::operator()(cairo_surface_t* surface) const {
     cairo_surface_destroy(surface);
 }
 
-void TreeRenderer::draw(cairo_t* cr, ChristmasTree tree, int frame, bool playing, bool focus) {
-    // The lights change every four frames. Only the swinging bauble needs
-    // all 24 phases. Keep one raster while the cats move around the tree.
-    const int phase = focus ? 27 : playing ? frame % 24 : 24 + (frame / 4) % 3;
-    constexpr int width = 158, height = 204, base = 198;
-    if (phase != phase_) {
-        image_.reset(cairo_image_surface_create(CAIRO_FORMAT_ARGB32, width, height));
+void TreeRenderer::draw(cairo_t* cr, ChristmasTree tree, int frame,
+                        std::optional<TreeSide> playing, bool focus) {
+    // All six pendulums share one 24-frame cycle and a single cached raster.
+    const int phase = focus ? 24 : frame % 24;
+    if (focus) playing.reset();
+    constexpr int width = 176, height = 204, base = 198;
+    if (phase != phase_ || playing != playing_) {
+        if (!image_) image_.reset(cairo_image_surface_create(CAIRO_FORMAT_ARGB32, width, height));
         auto* ctx = cairo_create(image_.get());
+        cairo_set_operator(ctx, CAIRO_OPERATOR_CLEAR);
+        cairo_paint(ctx);
+        cairo_set_operator(ctx, CAIRO_OPERATOR_OVER);
         draw_christmas_tree(ctx, {width / 2, base}, frame, playing, focus);
         cairo_destroy(ctx);
         phase_ = phase;
+        playing_ = playing;
     }
     const int left = tree.x - width / 2;
     const int top = tree.y - base;

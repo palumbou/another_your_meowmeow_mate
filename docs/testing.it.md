@@ -81,10 +81,14 @@ normale** (non via `sudo` o `su -`, che strippano le env Wayland):
 L’esempio avvia tre gatti con mantelli diversi. Muovi il mouse per
 osservare il passo del primo gatto. Gli altri giocano, riposano e si spostano
 in autonomia. Durante le feste fermati per cinque
-secondi e guarda il gatto principale tornare a colpire la pallina.
-Fai clic con il tasto sinistro sul pino per ascoltare *Jingle Bells* e con il destro
-sul gatto principale per le attività. Fuori dal focus puoi sentire un
-miagolio dopo uno–tre minuti. Con `sound_enabled=false` i gatti restano silenziosi.
+secondi. Controlla che il gatto principale si giri verso una delle due
+palline più basse. Solo quella toccata deve oscillare di più. Dopo un
+riposino può cambiare lato. Muovi il mouse per interrompere il gioco.
+Cerca l’albero in basso al centro dello schermo principale. Trascinalo fino
+al bordo con il tasto sinistro e verifica che il gatto raggiunga ancora una
+pallina. Fai clic destro sull’albero per *Jingle Bells* e sul gatto principale
+per le attività. Fuori dal focus puoi sentire un miagolio ogni 20–45 secondi.
+Con `sound_enabled=false` puoi ancora trascinare l’albero in silenzio.
 
 Con **più monitor**, trascina il cursore su un output secondario: il pet
 deve apparire sul monitor dove c'è il cursore e sparire dall'altro.

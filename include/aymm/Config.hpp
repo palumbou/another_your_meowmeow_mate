@@ -29,6 +29,8 @@ struct Config {
 
     int          cat_count                  = 1;
     bool         sound_enabled              = true;
+    int          meow_min_seconds           = 20;
+    int          meow_max_seconds           = 45;
 
     bool         enable_waybar_status       = true;
 

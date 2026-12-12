@@ -60,6 +60,14 @@ struct ShmFrame {
     std::vector<Rect> ink;
     OverlaySurface::OutputSurface* owner = nullptr;
 
+    // Only discard storage after the compositor has released this buffer.
+    // If hole punching is unavailable, retain the ink for the next clear.
+    void discard() {
+        if (busy) return;
+        if (::madvise(data, bytes, MADV_REMOVE) == 0) ink.clear();
+        moves = 0;
+    }
+
     ~ShmFrame() {
         if (buffer) wl_buffer_destroy(buffer);
         if (data != MAP_FAILED) ::munmap(data, bytes);
@@ -131,12 +139,20 @@ struct OverlaySurface::Impl {
     wl_pointer*              pointer     = nullptr;
 
     std::vector<std::unique_ptr<OutputSurface>> outputs;
+    InputRegions regions{};
     bool ready = false;
     OverlayLayer  layer = OverlayLayer::Overlay;
     std::string   monitor_request = "auto";
 
     // Pointer focus: which OutputSurface the pointer entered last.
     OutputSurface* pointer_focus = nullptr;
+
+    void clear_pointer_focus() {
+        if (!pointer_focus) return;
+        pointer_focus = nullptr;
+        const auto& cb = parent->pointer_callback();
+        if (cb) cb(PointerEvent::Cancel, 0, 0, 0);
+    }
 
     OverlaySurface* parent = nullptr;
 };
@@ -196,6 +212,7 @@ void buffer_release(void* data, wl_buffer*) {
     auto* frame = static_cast<ShmFrame*>(data);
     frame->busy = false;
     auto* o = frame->owner;
+    if (o->presented_ink.empty() && !frame->ink.empty()) frame->discard();
     render_output_with(o, ImplAccess::impl_of(o->parent));
 }
 const wl_buffer_listener kBufferListener = { buffer_release };
@@ -246,10 +263,7 @@ void render_output_with(OverlaySurface::OutputSurface* o, OverlaySurface::Impl* 
 
     // Clear old trails in the sparse memfd periodically. Only an idle buffer
     // can be discarded. On unsupported filesystems keep clearing by rectangle.
-    if (frame.moves >= 90) {
-        if (::madvise(frame.data, frame.bytes, MADV_REMOVE) == 0) frame.ink.clear();
-        frame.moves = 0;
-    }
+    if (frame.moves >= 90) frame.discard();
     auto* surface = cairo_image_surface_create_for_data(static_cast<uint8_t*>(frame.data),
         CAIRO_FORMAT_ARGB32, o->width, o->height, o->width * 4);
     auto* cr = cairo_create(surface);
@@ -284,6 +298,11 @@ void render_output_with(OverlaySurface::OutputSurface* o, OverlaySurface::Impl* 
     cairo_destroy(cr);
     cairo_surface_destroy(surface);
 
+    // When the last item leaves an output, return both frames' touched
+    // pages. A still-busy frame will be reclaimed in buffer_release.
+    if (frame.ink.empty() && !o->presented_ink.empty())
+        for (auto& f : o->frames) if (f) f->discard();
+
     wl_surface_attach(o->surface, frame.buffer, 0, 0);
     for (const auto* region : {&o->presented_ink, &frame.ink})
         for (Rect r : *region) wl_surface_damage(o->surface, r.x, r.y, r.w, r.h);
@@ -314,6 +333,7 @@ void layer_configure(void* data, zwlr_layer_surface_v1* surface,
     zwlr_layer_surface_v1_ack_configure(surface, serial);
     if (o->parent) {
         auto* impl = ImplAccess::impl_of(o->parent);
+        o->parent->set_input_regions(impl->regions);
         render_output_with(o, impl);
     }
 }
@@ -321,7 +341,7 @@ void layer_configure(void* data, zwlr_layer_surface_v1* surface,
 void layer_closed(void* data, zwlr_layer_surface_v1*) {
     auto* o = static_cast<OverlaySurface::OutputSurface*>(data);
     auto* impl = ImplAccess::impl_of(o->parent);
-    if (impl->pointer_focus == o) impl->pointer_focus = nullptr;
+    if (impl->pointer_focus == o) impl->clear_pointer_focus();
     o->close_layer();
 }
 
@@ -349,7 +369,7 @@ void pointer_leave(void* data, wl_pointer*, uint32_t /*serial*/, wl_surface* sur
     auto* impl = static_cast<OverlaySurface::Impl*>(data);
     auto* o = find_output_by_surface(impl, surface);
     if (o) o->pointer_inside = false;
-    if (impl->pointer_focus == o) impl->pointer_focus = nullptr;
+    if (impl->pointer_focus == o) impl->clear_pointer_focus();
 }
 
 void pointer_motion(void* data, wl_pointer*, uint32_t /*time*/,
@@ -358,19 +378,23 @@ void pointer_motion(void* data, wl_pointer*, uint32_t /*time*/,
     if (!impl->pointer_focus) return;
     impl->pointer_focus->pointer_x = wl_fixed_to_double(sx);
     impl->pointer_focus->pointer_y = wl_fixed_to_double(sy);
+    auto* o = impl->pointer_focus;
+    const auto& cb = impl->parent->pointer_callback();
+    if (cb) cb(OverlaySurface::PointerEvent::Motion, 0, o->origin_x + o->pointer_x,
+               o->origin_y + o->pointer_y);
 }
 
 void pointer_button(void* data, wl_pointer*, uint32_t /*serial*/, uint32_t /*time*/,
                     uint32_t button, uint32_t state) {
-    if (state != WL_POINTER_BUTTON_STATE_PRESSED) return;
     auto* impl = static_cast<OverlaySurface::Impl*>(data);
     auto* o = impl->pointer_focus;
     if (!o || !impl->parent) return;
-    const auto& cb = impl->parent->button_callback();
+    const auto& cb = impl->parent->pointer_callback();
     if (!cb) return;
     const double gx = o->origin_x + o->pointer_x;
     const double gy = o->origin_y + o->pointer_y;
-    cb(button, gx, gy);
+    using Event = OverlaySurface::PointerEvent;
+    cb(state == WL_POINTER_BUTTON_STATE_PRESSED ? Event::Press : Event::Release, button, gx, gy);
 }
 
 void pointer_axis(void*, wl_pointer*, uint32_t, uint32_t, wl_fixed_t) {}
@@ -397,6 +421,7 @@ void seat_capabilities(void* data, wl_seat* seat, uint32_t caps) {
         impl->pointer = wl_seat_get_pointer(seat);
         wl_pointer_add_listener(impl->pointer, &kPointerListener, impl);
     } else if (!has_pointer && impl->pointer) {
+        impl->clear_pointer_focus();
         wl_pointer_release(impl->pointer);
         impl->pointer = nullptr;
     }
@@ -466,7 +491,7 @@ void registry_global_remove(void* data, wl_registry*, uint32_t name) {
     auto* impl = static_cast<OverlaySurface::Impl*>(data);
     std::erase_if(impl->outputs, [&](const auto& output) {
         if (output->global_name != name) return false;
-        if (impl->pointer_focus == output.get()) impl->pointer_focus = nullptr;
+        if (impl->pointer_focus == output.get()) impl->clear_pointer_focus();
         return true;
     });
 }
@@ -487,6 +512,7 @@ OverlaySurface::~OverlaySurface() {
 }
 
 void OverlaySurface::set_input_regions(const InputRegions& regions) {
+    impl_->regions = regions;
     if (!impl_->compositor) return;
     for (auto& o : impl_->outputs) {
         if (!o->configured || !o->surface) continue;
