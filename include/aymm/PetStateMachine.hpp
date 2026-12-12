@@ -37,7 +37,7 @@ public:
 
     void set_direction(Direction d, TimePoint now);
     void set_state(PetState s, TimePoint now);
-    void tick(TimePoint now);
+    void tick(TimePoint now, bool allow_sleep = true);
 
     static std::string_view state_name(PetState s);
     static std::string_view direction_name(Direction d);

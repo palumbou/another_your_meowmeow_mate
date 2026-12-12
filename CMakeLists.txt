@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 project(aymm
-    VERSION 0.1.4
+    VERSION 0.1.5
     DESCRIPTION "Wayland-native desktop pet that chases your cursor under Hyprland"
     LANGUAGES C CXX)
 
@@ -39,6 +39,7 @@ add_library(aymm_core STATIC
     src/app/App.cpp
     src/app/Config.cpp
     src/app/Notifier.cpp
+    src/app/SoundPlayer.cpp
     src/wayland/OverlaySurface.cpp
     src/cursor/HyprlandCursorProvider.cpp
     src/cursor/NullCursorProvider.cpp
@@ -51,6 +52,7 @@ add_library(aymm_core STATIC
     src/animation/SpriteSheet.cpp
     src/animation/Animation.cpp
     src/animation/ProceduralCat.cpp
+    src/animation/PetScene.cpp
     src/animation/SpeechBubble.cpp
     src/pomodoro/PomodoroTimer.cpp
     src/waybar/WaybarStatus.cpp
@@ -73,6 +75,11 @@ target_link_libraries(aymm_core
         PkgConfig::PANGOCAIRO
         rt
 )
+
+option(AYMM_QUEEN_MODE "Enable the royal scene for the bianca account" ON)
+if(AYMM_QUEEN_MODE)
+    target_compile_definitions(aymm_core PUBLIC AYMM_QUEEN_MODE=1)
+endif()
 
 # Build-time identifiers — embed git short hash + commit date so users can
 # verify they are running the binary they think they are running. Two
@@ -109,22 +116,43 @@ target_compile_definitions(aymm_core PUBLIC
     AYMM_BUILD_DATE="${AYMM_BUILD_DATE}"
 )
 
-# This branch defaults the Queen persona override to ON. It activates only at
-# runtime when the system username matches a Bianca-variant; other users get
-# the neutral persona transparently. Pass -DAYMM_QUEEN_MODE=OFF to disable.
-option(AYMM_QUEEN_MODE "Enable Queen persona override (feature branch)" ON)
-if(AYMM_QUEEN_MODE)
-    target_compile_definitions(aymm_core PUBLIC AYMM_QUEEN_MODE=1)
-endif()
-
 add_executable(aymm src/main.cpp)
 target_link_libraries(aymm PRIVATE aymm_core)
 
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(render_test EXCLUDE_FROM_ALL tools/render_test.cpp)
+    target_link_libraries(render_test PRIVATE aymm_core)
+    add_executable(test_pomodoro tests/pomodoro.cpp)
+    target_link_libraries(test_pomodoro PRIVATE aymm_core)
+    add_test(NAME pomodoro COMMAND test_pomodoro)
+    add_executable(test_christmas tests/christmas.cpp)
+    target_link_libraries(test_christmas PRIVATE aymm_core)
+    add_test(NAME christmas_calendar COMMAND test_christmas)
+    add_executable(test_tree_chase tests/tree_chase.cpp)
+    target_link_libraries(test_tree_chase PRIVATE aymm_core)
+    add_test(NAME tree_chase COMMAND test_tree_chase)
+    add_test(NAME cli_version COMMAND aymm --version)
+    find_program(SWAY sway)
+    find_program(DBUS_RUN_SESSION dbus-run-session)
+    find_program(JQ jq)
+    if(SWAY AND DBUS_RUN_SESSION AND JQ)
+        add_test(NAME wayland_daemon COMMAND ${DBUS_RUN_SESSION} -- bash
+                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/headless.sh $<TARGET_FILE:aymm>)
+        set_tests_properties(wayland_daemon PROPERTIES TIMEOUT 25)
+    endif()
+endif()
+
 install(TARGETS aymm RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+target_compile_definitions(aymm_core PRIVATE AYMM_AUDIO_DIR="${CMAKE_INSTALL_FULL_DATADIR}/aymm/audio")
+foreach(clip IN ITEMS meow-1 meow-2 meow-3 christmas)
+    configure_file(assets/audio/${clip}.ogg audio/${clip}.ogg COPYONLY)
+endforeach()
+install(DIRECTORY assets/audio/ DESTINATION ${CMAKE_INSTALL_DATADIR}/aymm/audio)
 install(DIRECTORY assets/sprites/ DESTINATION ${CMAKE_INSTALL_DATADIR}/aymm/sprites)
-install(FILES examples/aymm.conf
+install(FILES examples/aymm.conf examples/hyprland-autostart.lua
         DESTINATION ${CMAKE_INSTALL_DATADIR}/aymm/examples)
 install(FILES packaging/desktop/aymm.desktop
         DESTINATION ${CMAKE_INSTALL_DATADIR}/applications OPTIONAL)
 install(FILES packaging/systemd/aymm.service
-        DESTINATION ${CMAKE_INSTALL_LIBDIR}/systemd/user OPTIONAL)
+        DESTINATION lib/systemd/user OPTIONAL)

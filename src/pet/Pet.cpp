@@ -31,7 +31,7 @@ Direction Pet::direction_to_target() const {
     return angle_to_direction(target.x - position.x, target.y - position.y);
 }
 
-void Pet::step(Clock::time_point now) {
+void Pet::step(Clock::time_point now, std::optional<double> stop_distance) {
     if (!has_target) {
         fsm.tick(now);
         return;
@@ -41,7 +41,7 @@ void Pet::step(Clock::time_point now) {
     const double dy = target.y - position.y;
     const double dist = std::sqrt(dx * dx + dy * dy);
 
-    if (dist <= idle_distance) {
+    if (dist <= stop_distance.value_or(idle_distance)) {
         // Within rest distance — stop moving, settle into idle.
         fsm.set_direction(Direction::None, now);
         if (fsm.state() == PetState::Run || fsm.state() == PetState::DirectionChange)

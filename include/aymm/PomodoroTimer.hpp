@@ -49,6 +49,7 @@ public:
     const PomodoroConfig& config() const { return cfg_; }
 
 private:
+    void advance(TimePoint now);
     void enter(PomodoroPhase phase, TimePoint now);
     std::chrono::seconds phase_duration(PomodoroPhase p) const;
 

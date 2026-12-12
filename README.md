@@ -14,11 +14,28 @@ inspired by oneko, with no X11/XWayland in the stack.
 
 ## Status
 
-**v0.1**. Build green, CLI and Waybar output working, Wayland overlay
-and cursor-chase loop wired end-to-end on Hyprland. Out of the box,
-without any external sprite asset, the pet is a small white cat drawn
-with Cairo paths — head, ears, eyes (with pupils), tail wag, leg
-animation, sleep pose curled in a pink basket with bow and hearts.
+The cat chases the cursor on Hyprland, sits and swishes its tail, and curls
+up in a pink basket to sleep. A single cat is white. Set `cat_count` to
+2–5 to add companions. Each chooses where to walk, when to play and
+when to nap. At startup each group member gets a distinct coat drawn
+from six colors, including white and black. The example configuration
+in `examples/aymm.conf` starts three cats.
+
+From **November 15 through January 6 inclusive**, the cats wear Santa hats
+and a lit Christmas tree stands on the primary output. After five seconds
+with the cursor still, the main cat returns to the tree and bats at its
+bauble between naps. During Pomodoro focus it retires to its basket and the
+lights hold steady. The season follows local time even across midnight.
+
+The cats meow every one to three minutes during ordinary use. Left-click
+the tree to play a short instrumental arrangement of *Jingle Bells*. The
+music and the ElevenLabs meows play offline through `pw-play` (PipeWire)
+or `paplay` (PulseAudio). Set `sound_enabled=false` to mute them.
+
+Only the `feature/queen-bianca-mode` variant shows **Kirby as Queen Bianca**
+beside the main cat, year-round, for the Linux account `bianca`. She wears
+a crown and holds a sceptre while two cats nuzzle her cheeks. Custom PNG
+packs keep their own artwork for the main cat.
 
 ## Why a Wayland-native pet
 
@@ -51,11 +68,14 @@ Required system packages:
 
 | Distro   | Command |
 |----------|---------|
-| NixOS    | `nix develop` (uses the flake), or `nix-shell -p cmake pkg-config wayland wayland-protocols wayland-scanner cairo gcc` |
-| Fedora   | `sudo dnf install cmake gcc-c++ pkgconf-pkg-config wayland-devel wayland-protocols-devel cairo-devel` |
-| Ubuntu   | `sudo apt install build-essential cmake pkg-config libwayland-dev wayland-protocols libwayland-bin libcairo2-dev` |
+| NixOS    | `nix develop` (uses the flake), or `nix-shell -p cmake pkg-config wayland wayland-protocols wayland-scanner cairo pango gcc` |
+| Fedora   | `sudo dnf install cmake gcc-c++ pkgconf-pkg-config wayland-devel wayland-protocols-devel cairo-devel pango-devel` |
+| Arch     | `sudo pacman -S --needed base-devel cmake pkgconf wayland wayland-protocols cairo pango` |
+| Debian / Ubuntu | `sudo apt install build-essential cmake pkg-config libwayland-dev wayland-protocols libwayland-bin libcairo2-dev libpango1.0-dev` |
 
 ### Nix
+
+On NixOS use the flake to install the application together with its runtime dependencies.
 
 Two equivalent options on NixOS / nix-enabled systems:
 
@@ -64,7 +84,6 @@ Two equivalent options on NixOS / nix-enabled systems:
 nix build .#aymm          # build
 nix run  .#aymm           # run
 nix develop               # dev shell with all build deps
-nix build .#aymm-queen    # build with the Queen persona override
 
 # Plain shell.nix (no flake required)
 nix-shell                 # picks up shell.nix from the project root
@@ -107,14 +126,7 @@ to `sheet.conf`) and set `sprite_dir=` in your config to that path. See
 
 ## Hyprland autostart
 
-```
-# ~/.config/hypr/hyprland.conf
-exec-once = aymm
-layerrule = blur, aymm
-layerrule = ignorezero, aymm
-```
-
-See [examples/hyprland-autostart.conf](examples/hyprland-autostart.conf).
+For Hyprland 0.57, copy the [Lua example](examples/hyprland-autostart.lua) into `~/.config/hypr/hyprland.lua`. The pet starts at the next login. Installations using Hyprlang can use the [legacy example](examples/hyprland-autostart.conf).
 
 ## Pomodoro
 
@@ -222,28 +234,15 @@ src/
   animation/      SpriteSheet, Animation     PNG loader + (state,direction)→frames
   pomodoro/       PomodoroTimer              pure timer
   waybar/         WaybarStatus               JSON formatter
-  persona/        UserPersona                neutral, queen variant on feature branch
+  persona/        UserPersona                greetings and Pomodoro messages
   cli/            Cli, ControlSocket         argv parser + AF_UNIX daemon channel
 ```
 
 ## Branches
 
-- `master` — neutral persona, the supported main line.
-- `feature/queen-bianca-mode` (**this branch**) — Queen persona override
-  is compiled in (`-DAYMM_QUEEN_MODE=ON` by default). The override
-  activates **at runtime only** when the current Linux username matches
-  exactly `bianca` or its English equivalent `white` (case-insensitive,
-  no nicknames or affixes). Every other user gets the neutral persona
-  transparently — there is no chance of greeting an unrelated user as Queen.
-  Output difference, when active:
-
-  | location  | neutral                       | queen                                    |
-  |-----------|-------------------------------|------------------------------------------|
-  | greeting  | `Welcome back`                | `Welcome back, Queen`                    |
-  | tooltip   | `Pomodoro: focus session — …` | `Queen's focus session — …`              |
-  | honorific | (empty)                       | `, Queen` (used in future notifications) |
-
-  This branch is intentionally **not** merged into master and stays opt-in.
+- `master` offers the same experience to every user.
+- `feature/queen-bianca-mode` enables the royal scene and greetings only
+  when the effective UID resolves to `bianca`. Changing `$USER` has no effect.
 
 ## License
 
