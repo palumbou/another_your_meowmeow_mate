@@ -37,9 +37,7 @@ Funzionano in una shell qualsiasi su qualsiasi Linux:
 Atteso:
 - `--version` stampa `aymm <version>+<hash> (<commit-date>)`
 - `waybar-status` stampa JSON valido che termina con `"percentage":0`
-- A daemon fermo, il tooltip mostra `Pomodoro: stopped`. Solo nella variante
-  `feature/queen-bianca-mode` l’account effettivo `bianca` vede
-  `Queen's Pomodoro: stopped`. Verifica il nome con `id -un`.
+- A daemon fermo, il tooltip mostra `Pomodoro: stopped`.
 
 Genera le tavole delle pose, delle stagioni e del passo in entrambi i versi.
 

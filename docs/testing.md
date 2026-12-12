@@ -37,9 +37,7 @@ These work in a plain shell on any Linux:
 Expected:
 - `--version` prints `aymm <version>+<hash> (<commit-date>)`
 - `waybar-status` prints valid JSON ending in `"percentage":0`
-- With the daemon stopped, the tooltip reads `Pomodoro: stopped`. Only
-  the `feature/queen-bianca-mode` variant shows `Queen's Pomodoro: stopped`
-  for the effective account `bianca`. Check the name with `id -un`.
+- With the daemon stopped, the tooltip reads `Pomodoro: stopped`.
 
 Generate the pose sheet, seasonal scenes and a walk cycle in both directions.
 

@@ -244,12 +244,6 @@ src/
   cli/            Cli, ControlSocket         argv parser + AF_UNIX daemon channel
 ```
 
-## Branches
-
-- `master` offers the same experience to every user.
-- `feature/queen-bianca-mode` enables royal greetings only
-  when the effective UID resolves to `bianca`. Changing `$USER` has no effect.
-
 ## License
 
 [CC BY-NC 4.0](LICENSE) — Creative Commons Attribution-NonCommercial 4.0

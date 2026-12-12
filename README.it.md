@@ -246,12 +246,6 @@ src/
   cli/            Cli, ControlSocket         parser argv + canale AF_UNIX
 ```
 
-## Branch
-
-- `master` offre la stessa esperienza a tutti gli utenti.
-- `feature/queen-bianca-mode` attiva i saluti regali solo per
-  l’account associato all’UID effettivo `bianca`. Cambiare `$USER` non ha effetto.
-
 ## Licenza
 
 [CC BY-NC 4.0](LICENSE) — Creative Commons Attribution-NonCommercial
