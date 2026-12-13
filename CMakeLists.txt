@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 project(aymm
-    VERSION 0.1.7
+    VERSION 0.2.0
     DESCRIPTION "Wayland-native desktop pet that chases your cursor"
     LANGUAGES C CXX)
 

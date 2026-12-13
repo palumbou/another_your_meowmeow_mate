@@ -12,7 +12,12 @@ a oneko, senza X11/XWayland nello stack.
                  ╰─────╯         Pomodoro opzionale
 ```
 
-## Stato
+## Versione 0.2.0
+
+L'inseguimento del cursore ora funziona anche su KDE Plasma 6, GNOME
+Shell con l'estensione inclusa, Wayfire e Sway con i protocolli richiesti.
+Se aggiorni da una versione precedente, imposta `cursor_source=auto`.
+Consulta i [requisiti del tuo desktop](#compositor-supportati).
 
 Il gatto insegue il cursore, si siede con la coda in movimento e
 si raggomitola nella cuccia rosa. Il gatto singolo è bianco. Imposta
@@ -83,9 +88,9 @@ Pacchetti di sistema richiesti:
 | Arch / CachyOS | `sudo pacman -S --needed base-devel cmake pkgconf wayland wayland-protocols glib2 cairo pango` |
 | Debian / Ubuntu | `sudo apt install build-essential cmake pkg-config libwayland-dev wayland-protocols libwayland-bin libglib2.0-dev libcairo2-dev libpango1.0-dev` |
 
-Le prove della 0.1.7 su x86_64 coprono Fedora 45, Ubuntu 26.10 e 26.04 LTS,
-Debian 13, Arch Linux, CachyOS e NixOS 26.11.
-Per le nuove integrazioni [compila i sorgenti](#build-rapido) aggiornati.
+Le prove della 0.2.0 sulle nuove integrazioni Wayland sono state eseguite
+su NixOS x86_64 in sessioni virtuali. Le prove su Fedora 45, Ubuntu 26.10
+e 26.04 LTS, Debian 13, Arch Linux e CachyOS riguardano la 0.1.7.
 
 Per l’audio con PipeWire installa `pipewire-utils` su Fedora, `pipewire-bin`
 su Debian e Ubuntu o `pipewire-audio` su Arch e CachyOS. Il pacchetto Nix

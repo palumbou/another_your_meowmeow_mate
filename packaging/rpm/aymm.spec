@@ -1,5 +1,5 @@
 Name:           aymm
-Version:        0.1.7
+Version:        0.2.0
 Release:        1%{?dist}
 Summary:        Wayland-native desktop pet that chases your cursor
 
