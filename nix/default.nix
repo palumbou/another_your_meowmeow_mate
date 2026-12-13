@@ -14,7 +14,7 @@
 
 stdenv.mkDerivation (finalAttrs: {
   pname = "aymm";
-  version = "0.1.7";
+  version = "0.2.0";
 
   src = lib.cleanSource ../.;
 
