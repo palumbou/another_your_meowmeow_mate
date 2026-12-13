@@ -2,7 +2,7 @@
 Type=Application
 Name=Another Your MeowMeow Mate
 GenericName=Desktop pet
-Comment=A Wayland-native desktop pet that chases your cursor under Hyprland
+Comment=A Wayland-native desktop pet that chases your cursor
 Exec=aymm
 Icon=aymm
 Categories=Utility;

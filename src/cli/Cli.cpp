@@ -8,7 +8,7 @@ namespace aymm {
 
 void print_help(std::ostream& os) {
     os <<
-"aymm — Wayland-native desktop pet (Hyprland-first)\n"
+"aymm — Wayland-native desktop pet\n"
 "\n"
 "Usage:\n"
 "  aymm [run]                    Start the pet daemon (default).\n"

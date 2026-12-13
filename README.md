@@ -2,7 +2,7 @@
 
 > **Available languages**: [English (current)](README.md) | [Italiano](README.it.md)
 
-A Wayland-native desktop pet that chases your cursor under Hyprland —
+A Wayland-native desktop pet that chases your cursor —
 inspired by oneko, with no X11/XWayland in the stack.
 
 ```
@@ -14,7 +14,7 @@ inspired by oneko, with no X11/XWayland in the stack.
 
 ## Status
 
-The cat chases the cursor on Hyprland, sits and swishes its tail, and curls
+The cat chases the cursor, sits and swishes its tail, and curls
 up in a pink basket to sleep. A single cat is white. Set `cat_count` to
 2–5 to add companions. Each chooses where to walk, when to play and
 when to nap. At startup each group member gets a distinct coat drawn
@@ -50,11 +50,9 @@ The architecture is inspired by
 [furudbat/wayland-vpets](https://github.com/furudbat/wayland-vpets)
 (C++/CMake, layer-shell, Cairo).
 
-The interesting Wayland constraint is that **cursor position is never
-broadcast to arbitrary clients**, so the chase loop needs an out-of-band
-source. aymm abstracts that behind `CursorProvider`. The default backend
-talks to Hyprland's IPC socket (no `hyprctl` fork). See
-[docs/cursor-providers.md](docs/cursor-providers.md).
+Global pointer tracking depends on the compositor. With `cursor_source=auto`,
+aymm selects a source for the current session. On GNOME the
+[bundled extension](#enable-the-gnome-extension) also handles drawing and clicks.
 
 ## Build
 
@@ -70,14 +68,14 @@ Required system packages:
 
 | Distro   | Command |
 |----------|---------|
-| NixOS    | `nix develop` (uses the flake), or `nix-shell -p cmake pkg-config wayland wayland-protocols wayland-scanner cairo pango gcc` |
-| Fedora   | `sudo dnf install cmake make gcc-c++ pkgconf-pkg-config wayland-devel wayland-protocols-devel cairo-devel pango-devel` |
-| Arch / CachyOS | `sudo pacman -S --needed base-devel cmake pkgconf wayland wayland-protocols cairo pango` |
-| Debian / Ubuntu | `sudo apt install build-essential cmake pkg-config libwayland-dev wayland-protocols libwayland-bin libcairo2-dev libpango1.0-dev` |
+| NixOS    | `nix develop` (uses the flake), or `nix-shell -p cmake pkg-config wayland wayland-protocols wayland-scanner glib cairo pango gcc` |
+| Fedora   | `sudo dnf install cmake make gcc-c++ pkgconf-pkg-config wayland-devel wayland-protocols-devel glib2-devel cairo-devel pango-devel` |
+| Arch / CachyOS | `sudo pacman -S --needed base-devel cmake pkgconf wayland wayland-protocols glib2 cairo pango` |
+| Debian / Ubuntu | `sudo apt install build-essential cmake pkg-config libwayland-dev wayland-protocols libwayland-bin libglib2.0-dev libcairo2-dev libpango1.0-dev` |
 
 The x86_64 test matrix for 0.1.7 covers Fedora 45, Ubuntu 26.10 and 26.04 LTS,
-Debian 13, Arch Linux, CachyOS and NixOS 26.11. For cursor tracking use a
-**Hyprland** session. GNOME without layer-shell cannot display the cat.
+Debian 13, Arch Linux, CachyOS and NixOS 26.11.
+For the new integrations [build the latest sources](#quick-build-any-distro-with-the-deps-installed).
 
 For PipeWire audio install `pipewire-utils` on Fedora, `pipewire-bin` on Debian
 and Ubuntu or `pipewire-audio` on Arch and CachyOS. The Nix package includes
@@ -116,12 +114,12 @@ The example file covers all options, including these settings.
 
 ```ini
 animation_name=default
+cursor_source=auto
 cat_count=3
 sound_enabled=true
 meow_min_seconds=20
 meow_max_seconds=45
 behavior=cursor_chase
-cursor_source=hyprland
 movement_speed=8
 idle_distance=24
 overlay_layer=overlay
@@ -217,31 +215,51 @@ The CLI talks to the daemon over an AF_UNIX socket at
 
 ## Compositor support
 
-| Compositor                | Cursor chase | Notes                                                                                                            |
-|---------------------------|--------------|------------------------------------------------------------------------------------------------------------------|
-| Hyprland                  | ✅ works      | uses `hyprctl cursorpos` over the IPC socket — no permissions needed                                             |
-| KDE Plasma 6 / KWin       | ❌ no         | KWin uses libinput which `EVIOCGRAB`s the input devices exclusively, so aymm's evdev reads return zero events. The cat still **renders** in the basket; it just can't follow the mouse. There is no public KDE API for cursor position. |
-| sway / generic wlroots    | ⚠️ depends on evdev  | layer-shell renders fine; `evdev` works *if* the compositor's input backend doesn't grab exclusively (libinput does, so most wlroots compositors hit the same KDE issue). The Hyprland-style IPC is not exposed.                |
-| GNOME / Mutter            | ❌ no overlay | Mutter does **not** expose `wlr-layer-shell` — aymm exits at startup with `compositor missing required globals`. The cat never appears. Install a wlroots compositor (Hyprland, sway) to use aymm. |
+Set `cursor_source=auto` in your configuration, including older files that
+specify `cursor_source=hyprland`. The startup log identifies the active source.
 
-**Practical advice on Fedora**: install Hyprland (`sudo dnf install hyprland`)
-and log into a Hyprland session for the chase loop. KDE Plasma is supported
-to the extent that the cat is drawn correctly, but the chase loop is a
-Wayland-stack-level limitation we can't work around without compositor-side
-changes.
+| Wayland session | How cursor tracking works |
+|---|---|
+| Hyprland | Native IPC socket |
+| KDE Plasma 6 | Temporary KWin script over D-Bus, loaded automatically |
+| GNOME Shell | The bundled extension is required for both rendering and tracking |
+| Sway and compatible compositors | Position events from `ext-image-copy-capture-v1` when supported by both the build and the compositor |
+| Wayfire 0.10.1 | Requires the `ipc` and `ipc-rules` plugins and `WAYFIRE_SOCKET` |
+| niri 26.04 and other layer-shell-only sessions | Pets, clicks and Pomodoro work. Automatic global tracking is unavailable |
 
-## Limits & non-goals
+### Enable the GNOME extension
 
-- **No keystroke logging.** The evdev backend whitelists `EV_REL`/`EV_ABS`
-  only — never key codes. See [docs/cursor-providers.md](docs/cursor-providers.md).
+From the repository root, copy both files as your GNOME session user.
+For an installed build, replace `integrations/gnome` with
+`<prefix>/share/aymm/gnome/aymm@palumbou.github.io`.
+
+```sh
+dest="${XDG_DATA_HOME:-$HOME/.local/share}/gnome-shell/extensions/aymm@palumbou.github.io"
+install -Dm644 -t "$dest" integrations/gnome/extension.js integrations/gnome/metadata.json
+```
+
+Log out and back in, then run these commands.
+
+```sh
+gnome-extensions enable aymm@palumbou.github.io
+./build/aymm -c examples/aymm.conf
+```
+
+The extension displays the cats above windows and shares the pointer position
+with the connected process. Run `gnome-extensions disable aymm@palumbou.github.io`
+to remove the overlay. To keep the pets visible with tracking disabled, set
+`cursor_source=null`.
+
+See the [cursor provider guide](docs/cursor-providers.md) for session
+requirements and limitations.
 
 ## Layout
 
 ```
 src/
   app/            App.cpp, Config.cpp        run loop + config parser
-  wayland/        OverlaySurface.cpp         layer-shell + wl_shm + Cairo
-  cursor/         HyprlandCursorProvider     IPC socket, NullCursorProvider, evdev stub
+  wayland/        OverlaySurface, GnomeOverlay   layer-shell, Cairo, GNOME Shell
+  cursor/         Hyprland, KWin, Wayfire, evdev, null
   pet/            Pet, PetStateMachine,      neko-style FSM + behaviors
                   CursorChaseBehavior,
                   PomodoroBehavior

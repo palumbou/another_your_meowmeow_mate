@@ -170,26 +170,32 @@ temporaneo di `pw-play` verifica che il programma trovi un miagolio e
 ne richieda la riproduzione. Per verificare l’uscita audio e il movimento
 del mouse su Hyprland segui le prove della sezione 2.
 
-## 4. Matrice di compatibilità compositor
+## 4. Prove degli altri desktop Wayland
 
-| Compositor               | Layer-shell overlay     | Cursor chase                       |
-|--------------------------|-------------------------|------------------------------------|
-| Hyprland                 | ✅                       | ✅ via Hyprland IPC                 |
-| KDE Plasma 6 (KWin)      | ✅                       | ❌ libinput `EVIOCGRAB` esclusivo   |
-| sway / wlroots generico  | ✅                       | ⚠️ libinput grab, come KDE          |
-| GNOME Shell (Mutter)     | ❌ no wlr-layer-shell    | ❌ overlay non si apre              |
+Per i [requisiti delle singole sessioni](cursor-providers.it.md) usa un
+terminale del desktop in prova. Per GNOME attiva prima l'estensione
+seguendo il [README](../README.it.md#attivare-lestensione-gnome).
 
-Il **gatto viene disegnato** ovunque `wlr-layer-shell` è supportato:
-Hyprland, sway, Wayfire, KDE Plasma 6 e la maggior parte dei
-compositor wlroots-based. **Mutter di GNOME NON espone
-`wlr-layer-shell`** — aymm fallisce il bind del global all'avvio e
-stampa `compositor missing required globals (compositor/shm/wlr-layer-shell)`.
-Su GNOME niente gatto finché Mutter non adotta il protocollo o aymm
-non aggiunge una fallback mode `xdg-toplevel` (non pianificata per v0.1.x).
+```sh
+./build/aymm -c examples/aymm.conf
+```
 
-La chase loop richiede in più di leggere la posizione del cursore —
-funziona out-of-the-box su Hyprland, ed è bloccata su tutti gli altri
-compositor dal grab esclusivo di libinput. Su Fedora/Ubuntu il
-consiglio pratico è installare Hyprland
-(`sudo dnf install hyprland` / `sudo apt install hyprland`) per la
-chase loop.
+1. Controlla la riga `cursor provider`. Su Plasma deve indicare `KWin`,
+   su GNOME `GNOME Shell`, su Wayfire con IPC `Wayfire` e su Sway
+   compatibile `Wayland cursor session`.
+2. Attraversa due monitor, anche con scale diverse. Verifica che il gatto
+   segua il puntatore. Prova il clic su una finestra fuori dai gatti.
+3. Prova il clic destro sul gatto. A Natale sposta l'albero col sinistro
+   e avvia la musica col destro. Ripeti con `cat_count=3`.
+4. In un secondo terminale esegui `./build/aymm toggle` due volte,
+   poi `./build/aymm quit`. Alla chiusura i clic devono tornare alle finestre.
+5. Con `cursor_source=null` ripeti la prova senza inseguimento.
+   Su GNOME senza estensione deve apparire il comando per abilitarla.
+
+Puoi ripetere il test automatico Sway con rilevamento della sorgente.
+La sessione virtuale senza mouse controlla il rendering e i comandi.
+Per verificare le coordinate serve un puntatore reale o simulato.
+
+```sh
+AYMM_TEST_CURSOR=auto AYMM_TEST_OUTPUTS=2 AYMM_TEST_CATS=3 dbus-run-session -- bash tests/headless.sh ./build/aymm
+```

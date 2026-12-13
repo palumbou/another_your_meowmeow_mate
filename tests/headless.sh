@@ -15,7 +15,8 @@ trap cleanup EXIT
 export XDG_RUNTIME_DIR="$work" XDG_CONFIG_HOME="$work/config" XDG_CACHE_HOME="$work/cache"
 export XDG_DATA_HOME="$work/data" XDG_STATE_HOME="$work/state"
 export WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_HEADLESS_OUTPUTS="${AYMM_TEST_OUTPUTS:-1}" WLR_LIBINPUT_NO_DEVICES=1
-unset SWAYSOCK HYPRLAND_INSTANCE_SIGNATURE DISPLAY WAYLAND_DISPLAY
+unset SWAYSOCK HYPRLAND_INSTANCE_SIGNATURE DISPLAY WAYLAND_DISPLAY WAYFIRE_SOCKET
+unset XDG_CURRENT_DESKTOP KDE_FULL_SESSION
 width=${AYMM_TEST_WIDTH:-1920}
 height=${AYMM_TEST_HEIGHT:-1080}
 printf '%s\n' "output * mode ${width}x${height}" 'xwayland disable' > "$work/sway.conf"
@@ -42,7 +43,7 @@ if [[ ${2:-} != --measure ]] && command -v grim >/dev/null; then
         done < "$work/outputs"
     fi
 fi
-printf '%s\n' 'cursor_source=null' 'pomodoro_show_notifications=0' "cat_count=${AYMM_TEST_CATS:-1}" > "$work/pet.conf"
+printf '%s\n' "cursor_source=${AYMM_TEST_CURSOR:-null}" 'pomodoro_show_notifications=0' "cat_count=${AYMM_TEST_CATS:-1}" > "$work/pet.conf"
 # Observe playback requests without depending on a running desktop audio server.
 if [[ ${2:-} != --measure ]]; then
     cat > "$work/pw-play" <<'PLAYER'

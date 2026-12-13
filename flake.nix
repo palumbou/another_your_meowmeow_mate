@@ -1,5 +1,5 @@
 {
-  description = "Another Your MeowMeow Mate — Wayland-native desktop pet that chases your cursor under Hyprland";
+  description = "Another Your MeowMeow Mate — Wayland-native desktop pet that chases your cursor";
 
   inputs = {
     nixpkgs.url      = "github:NixOS/nixpkgs/nixos-unstable";
@@ -24,7 +24,7 @@
 
         devShells.default = pkgs.mkShell {
           packages = with pkgs; [
-            cmake pkg-config wayland wayland-protocols wayland-scanner cairo pango
+            cmake pkg-config wayland wayland-protocols wayland-scanner glib cairo pango
             gcc gdb valgrind
           ];
         };

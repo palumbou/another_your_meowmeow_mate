@@ -23,6 +23,8 @@ public:
     // unreachable). The caller should treat that as "do not move this tick".
     virtual std::optional<CursorPos> poll() = 0;
 
+    virtual void set_visible(bool) {}
+
     // Human-readable name for diagnostics / logging.
     virtual const char* name() const = 0;
 };

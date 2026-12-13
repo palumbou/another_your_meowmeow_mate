@@ -169,25 +169,32 @@ stand-in for `pw-play` verifies that the application locates a meow and
 requests playback. Follow section 2 to test audio output and cursor
 tracking on Hyprland.
 
-## 4. Compositor compatibility matrix
+## 4. Other Wayland desktops
 
-| Compositor               | Layer-shell overlay | Cursor chase                       |
-|--------------------------|---------------------|------------------------------------|
-| Hyprland                 | ✅                   | ✅ via Hyprland IPC                 |
-| KDE Plasma 6 (KWin)      | ✅                   | ❌ libinput `EVIOCGRAB` exclusivity |
-| sway / wlroots generic   | ✅                   | ⚠️ libinput grab, same as KDE       |
-| GNOME Shell (Mutter)     | ❌ no wlr-layer-shell | ❌ overlay never opens              |
+Check the [requirements for your session](cursor-providers.md). On GNOME,
+[enable the extension](../README.md#enable-the-gnome-extension) first.
+Use a terminal inside the desktop being tested.
 
-The **cat renders** anywhere `wlr-layer-shell` is supported, which means
-Hyprland, sway, Wayfire, KDE Plasma 6 and most wlroots-based
-compositors. **GNOME's Mutter does NOT expose `wlr-layer-shell`** — aymm
-fails to bind the global at startup and prints
-`compositor missing required globals (compositor/shm/wlr-layer-shell)`.
-No cat on GNOME until either Mutter adopts the protocol or aymm gains
-an `xdg-toplevel` fallback mode (not planned for v0.1.x).
+```sh
+./build/aymm -c examples/aymm.conf
+```
 
-The chase loop additionally needs a way to read the cursor position —
-that works on Hyprland out of the box, and is blocked on every other
-compositor by libinput's exclusive grab. On Fedora/Ubuntu the practical
-advice is to install Hyprland (`sudo dnf install hyprland` /
-`sudo apt install hyprland`) for the chase to actually work.
+1. Check the `cursor provider` log line. Expect `KWin` on Plasma,
+   `GNOME Shell` on GNOME, `Wayfire` on Wayfire with IPC and
+   `Wayland cursor session` on compatible Sway sessions.
+2. Cross two monitors, including different scales. Check that the cat
+   follows the pointer. Click a window outside the pets.
+3. Right-click the cat. At Christmas drag the tree with the left button
+   and start the music with the right button. Repeat with `cat_count=3`.
+4. In a second terminal run `./build/aymm toggle` twice, then
+   `./build/aymm quit`. Check that clicks reach windows after shutdown.
+5. Set `cursor_source=null` and repeat without tracking. On GNOME with
+   the extension disabled, check for the enable command at startup.
+
+Run the Sway test with source detection enabled. The headless session
+without a mouse checks rendering and controls. Testing coordinates
+requires a real or virtual pointer.
+
+```sh
+AYMM_TEST_CURSOR=auto AYMM_TEST_OUTPUTS=2 AYMM_TEST_CATS=3 dbus-run-session -- bash tests/headless.sh ./build/aymm
+```

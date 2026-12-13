@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 project(aymm
     VERSION 0.1.7
-    DESCRIPTION "Wayland-native desktop pet that chases your cursor under Hyprland"
+    DESCRIPTION "Wayland-native desktop pet that chases your cursor"
     LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
@@ -22,6 +22,7 @@ find_package(PkgConfig REQUIRED)
 pkg_check_modules(WAYLAND_CLIENT REQUIRED IMPORTED_TARGET wayland-client)
 pkg_check_modules(WAYLAND_PROTOCOLS REQUIRED wayland-protocols>=1.31)
 pkg_get_variable(WAYLAND_PROTOCOLS_DATADIR wayland-protocols pkgdatadir)
+pkg_check_modules(GIO REQUIRED IMPORTED_TARGET gio-2.0)
 pkg_check_modules(CAIRO REQUIRED IMPORTED_TARGET cairo)
 # Pango-cairo gives us proper font fallback + shaping, so emojis in the
 # speech bubble render through Noto Color Emoji (or whatever fontconfig
@@ -45,6 +46,9 @@ add_library(aymm_core STATIC
     src/app/Notifier.cpp
     src/app/SoundPlayer.cpp
     src/wayland/OverlaySurface.cpp
+    src/wayland/GnomeOverlay.cpp
+    src/cursor/KWinCursorProvider.cpp
+    src/cursor/WayfireCursorProvider.cpp
     src/cursor/HyprlandCursorProvider.cpp
     src/cursor/NullCursorProvider.cpp
     src/cursor/EvdevCursorProvider.cpp
@@ -68,6 +72,16 @@ add_library(aymm_core STATIC
     ${XDG_OUTPUT_SRC}
 )
 
+# The cursor-only protocol was added after our minimum wayland-protocols.
+set(STAGING "${WAYLAND_PROTOCOLS_DATADIR}/staging")
+if(EXISTS "${STAGING}/ext-image-copy-capture/ext-image-copy-capture-v1.xml")
+    foreach(proto IN ITEMS ext-image-copy-capture ext-image-capture-source ext-foreign-toplevel-list)
+        wayland_protocol_generate(PROTO_SRC "${STAGING}/${proto}/${proto}-v1.xml" ${proto}-v1)
+        target_sources(aymm_core PRIVATE ${PROTO_SRC})
+    endforeach()
+    target_compile_definitions(aymm_core PRIVATE AYMM_CURSOR_SESSION=1)
+endif()
+
 target_include_directories(aymm_core
     PUBLIC  ${CMAKE_SOURCE_DIR}/include
     PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/protocols
@@ -76,6 +90,7 @@ target_include_directories(aymm_core
 target_link_libraries(aymm_core
     PUBLIC
         PkgConfig::WAYLAND_CLIENT
+        PkgConfig::GIO
         PkgConfig::CAIRO
         PkgConfig::PANGOCAIRO
         rt
@@ -132,6 +147,9 @@ if(BUILD_TESTING)
     add_executable(test_tree_chase tests/tree_chase.cpp)
     target_link_libraries(test_tree_chase PRIVATE aymm_core)
     add_test(NAME tree_chase COMMAND test_tree_chase)
+    add_executable(test_wayfire tests/wayfire.cpp)
+    target_link_libraries(test_wayfire PRIVATE aymm_core)
+    add_test(NAME wayfire_cursor COMMAND test_wayfire)
     add_test(NAME cli_version COMMAND aymm --version)
     find_program(SWAY sway)
     find_program(DBUS_RUN_SESSION dbus-run-session)
@@ -141,7 +159,7 @@ if(BUILD_TESTING)
         add_test(NAME wayland_daemon COMMAND ${DBUS_RUN_SESSION} -- bash
                  ${CMAKE_CURRENT_SOURCE_DIR}/tests/headless.sh $<TARGET_FILE:aymm>)
         set_tests_properties(wayland_daemon PROPERTIES TIMEOUT 25
-                             ENVIRONMENT "AYMM_TEST_OUTPUTS=2;AYMM_TEST_CATS=1")
+                             ENVIRONMENT "AYMM_TEST_OUTPUTS=2;AYMM_TEST_CATS=1;AYMM_TEST_CURSOR=auto")
     endif()
 endif()
 
@@ -150,6 +168,7 @@ target_compile_definitions(aymm_core PRIVATE AYMM_AUDIO_DIR="${CMAKE_INSTALL_FUL
 foreach(clip IN ITEMS meow-1 meow-2 meow-3 christmas)
     configure_file(assets/audio/${clip}.ogg audio/${clip}.ogg COPYONLY)
 endforeach()
+install(DIRECTORY integrations/gnome/ DESTINATION ${CMAKE_INSTALL_DATADIR}/aymm/gnome/aymm@palumbou.github.io)
 install(DIRECTORY assets/audio/ DESTINATION ${CMAKE_INSTALL_DATADIR}/aymm/audio)
 install(DIRECTORY assets/sprites/ DESTINATION ${CMAKE_INSTALL_DATADIR}/aymm/sprites)
 install(FILES examples/aymm.conf examples/hyprland-autostart.lua examples/hyprland-autostart.conf
