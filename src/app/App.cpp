@@ -1,9 +1,12 @@
 #include "aymm/App.hpp"
+#include "aymm/KWinCursorProvider.hpp"
+#include "aymm/WayfireCursorProvider.hpp"
 #include "aymm/ProceduralCat.hpp"
 #include "aymm/UserPersona.hpp"
 #include "aymm/WaybarStatus.hpp"
 
 #include <cairo/cairo.h>
+#include <glib-unix.h>
 #include <algorithm>
 #include <cerrno>
 #include <chrono>
@@ -13,7 +16,7 @@
 #include <cstring>
 #include <iostream>
 #include <numbers>
-#include <poll.h>
+#include <utility>
 #include <sys/timerfd.h>
 #include <tuple>
 #include <unistd.h>
@@ -35,70 +38,65 @@ bool kde_session_detected() {
     return false;
 }
 
-struct CursorPick {
-    std::unique_ptr<CursorProvider> provider;
-    EvdevCursorProvider*            evdev = nullptr;  // non-owning view if applicable
+class DesktopCursor final : public CursorProvider {
+    OverlaySurface& overlay_;
+public:
+    explicit DesktopCursor(OverlaySurface& overlay) : overlay_(overlay) {
+        overlay_.set_tracking(true);
+    }
+    const char* name() const override { return overlay_.cursor_backend(); }
+    std::optional<CursorPos> poll() override { return overlay_.cursor_position(); }
+    void set_visible(bool visible) override { overlay_.set_tracking(visible); }
 };
 
-CursorPick make_cursor_provider(CursorSource s) {
-    auto try_hyprland = []() -> std::unique_ptr<CursorProvider> {
-        auto p = std::make_unique<HyprlandCursorProvider>();
-        if (p->ready()) return p;
-        return nullptr;
-    };
-    auto try_evdev = []() -> std::pair<std::unique_ptr<CursorProvider>, EvdevCursorProvider*> {
-        auto p = std::make_unique<EvdevCursorProvider>();
-        EvdevCursorProvider* raw = p.get();
-        if (p->ready()) return { std::move(p), raw };
-        return { nullptr, nullptr };
-    };
-
-    switch (s) {
-        case CursorSource::Auto: {
-            if (hyprland_session_detected()) {
-                if (auto h = try_hyprland()) {
-                    std::cerr << "aymm: cursor provider = hyprland (auto-detected)\n";
-                    return { std::move(h), nullptr };
-                }
-                std::cerr << "aymm: HYPRLAND_INSTANCE_SIGNATURE set but socket not "
-                             "reachable; trying evdev fallback.\n";
-            } else {
-                std::cerr << "aymm: not on Hyprland; trying evdev cursor provider "
-                             "(requires the `input` group).\n";
-            }
-            auto [ev, raw] = try_evdev();
-            if (ev) {
-                if (kde_session_detected()) {
-                    std::cerr << "aymm: KDE Plasma session detected. Heads-up: KWin uses "
-                                 "libinput which grabs /dev/input/event* exclusively "
-                                 "(EVIOCGRAB), so aymm's evdev reads return no events. "
-                                 "The cat will render but cursor chase will not work. "
-                                 "There is no public KDE API for cursor position. For a "
-                                 "working chase loop on Fedora, log into a Hyprland "
-                                 "session instead (`sudo dnf install hyprland`).\n";
-                }
-                return { std::move(ev), raw };
-            }
-            std::cerr << "aymm: no cursor provider available; pet will sit still.\n";
-            return { std::make_unique<NullCursorProvider>(), nullptr };
-        }
-        case CursorSource::Hyprland: {
-            if (auto h = try_hyprland()) return { std::move(h), nullptr };
-            std::cerr << "aymm: Hyprland cursor socket not detected; "
-                         "pass cursor_source=auto or cursor_source=evdev.\n";
-            return { std::make_unique<NullCursorProvider>(), nullptr };
-        }
-        case CursorSource::Evdev: {
-            auto [ev, raw] = try_evdev();
-            if (ev) return { std::move(ev), raw };
-            return { std::make_unique<NullCursorProvider>(), nullptr };
-        }
-        case CursorSource::Wlroots:
-        case CursorSource::Null:
-        default:
-            return { std::make_unique<NullCursorProvider>(), nullptr };
+std::unique_ptr<CursorProvider> make_cursor_provider(const Config& cfg, OverlaySurface& overlay,
+                                                     EvdevCursorProvider*& evdev) {
+    const auto source = cfg.cursor_source;
+    if (cfg.behavior == Behavior::Idle || source == CursorSource::Null)
+        return std::make_unique<NullCursorProvider>();
+    const bool automatic = source == CursorSource::Auto;
+    if (automatic && overlay.uses_gnome())
+        return std::make_unique<DesktopCursor>(overlay);
+    if (source == CursorSource::Hyprland || (automatic && hyprland_session_detected())) {
+        auto provider = std::make_unique<HyprlandCursorProvider>();
+        if (provider->ready()) return provider;
     }
+    if (source == CursorSource::KWin || (automatic && kde_session_detected())) {
+        if (auto provider = make_kwin_cursor(cfg.cursor_poll_hz)) return provider;
+    }
+    if (source == CursorSource::Wayfire || (automatic && std::getenv("WAYFIRE_SOCKET"))) {
+        if (auto provider = make_wayfire_cursor()) return provider;
+    }
+    if ((automatic || source == CursorSource::Wlroots) && !overlay.uses_gnome()
+        && overlay.cursor_backend()) return std::make_unique<DesktopCursor>(overlay);
+    if (source == CursorSource::Evdev) {
+        auto provider = std::make_unique<EvdevCursorProvider>();
+        if (provider->ready()) {
+            evdev = provider.get();
+            return provider;
+        }
+    }
+    std::cerr << "aymm: global pointer unavailable. Cursor chase disabled. "
+                 "Check cursor_source=auto and compositor support.\n";
+    return std::make_unique<NullCursorProvider>();
 }
+
+// D-Bus messages and the existing Wayland/timer/control descriptors share
+// one blocking wait. No bus polling loop, including while the pet is hidden.
+struct EventSource {
+    guint id = 0;
+    GIOCondition events{};
+    explicit EventSource(int fd) {
+        if (fd < 0) return;
+        id = g_unix_fd_add(fd, GIOCondition(G_IO_IN | G_IO_ERR | G_IO_HUP | G_IO_NVAL),
+            [](int, GIOCondition condition, gpointer data) -> gboolean {
+                static_cast<EventSource*>(data)->events = condition;
+                return G_SOURCE_CONTINUE;
+            }, this);
+    }
+    ~EventSource() { if (id) g_source_remove(id); }
+    GIOCondition take() { return std::exchange(events, GIOCondition{}); }
+};
 
 } // namespace
 
@@ -121,11 +119,6 @@ App::App(Config cfg, AppOptions opts)
         for (int i = 1; i < std::min<int>(cfg_.cat_count, deck.size()); ++i)
             companions_.push_back({Pet{}, CatRenderer{3.1, deck.at(i)}});
     }
-    auto pick = make_cursor_provider(cfg_.cursor_source);
-    cursor_ = std::move(pick.provider);
-    evdev_  = pick.evdev;
-    chase_  = std::make_unique<CursorChaseBehavior>(pet_, *cursor_, random_);
-
     pet_.speed         = cfg_.movement_speed;
     pet_.idle_distance = cfg_.idle_distance;
 
@@ -177,6 +170,9 @@ int App::run() {
         return 1;
     }
 
+    cursor_ = make_cursor_provider(cfg_, overlay_, evdev_);
+    std::cerr << "aymm: cursor provider = " << cursor_->name() << "\n";
+    chase_ = std::make_unique<CursorChaseBehavior>(pet_, *cursor_, random_);
     const Rect bounds  = overlay_.compositor_bounds();
     const Rect primary = overlay_.primary_output_rect();
 
@@ -221,8 +217,7 @@ int App::run() {
         return 1;
     }
 
-    const int wl_fd  = overlay_.display_fd();
-    const int ctl_fd = control_.listen_fd();
+    EventSource display(overlay_.display_fd()), timer(tfd), control(control_.listen_fd());
     const auto pose = [this] {
         return std::tuple{pet_.position.x, pet_.position.y, pet_.fsm.state(),
                           pet_.fsm.direction(), pet_.fsm.frame()};
@@ -247,22 +242,11 @@ int App::run() {
             }
             armed_hz = hz;
         }
-        pollfd pfds[3];
-        int n = 0;
-        pfds[n++] = pollfd{ wl_fd,  POLLIN, 0 };
-        pfds[n++] = pollfd{ tfd,    POLLIN, 0 };
-        if (ctl_fd >= 0) pfds[n++] = pollfd{ ctl_fd, POLLIN, 0 };
-
-        if (::poll(pfds, n, -1) < 0) {
-            if (errno == EINTR) continue;
-            break;
-        }
-
-        if (pfds[0].revents & (POLLERR | POLLHUP | POLLNVAL)) break;
-        if (pfds[0].revents & POLLIN) {
-            if (!overlay_.dispatch_pending()) break;
-        }
-        if (pfds[1].revents & POLLIN) {
+        g_main_context_iteration(nullptr, TRUE);
+        const auto display_events = display.take();
+        if (display_events & (G_IO_ERR | G_IO_HUP | G_IO_NVAL)) break;
+        if ((display_events & G_IO_IN) && !overlay_.dispatch_pending()) break;
+        if (timer.take() & G_IO_IN) {
             uint64_t exp;
             (void)!::read(tfd, &exp, sizeof(exp));
             const auto previous_pose = pose();
@@ -283,7 +267,7 @@ int App::run() {
             tree_changed_ = false;
             had_bubble = has_bubble;
         }
-        if (n >= 3 && (pfds[2].revents & POLLIN)) {
+        if (control.take() & G_IO_IN) {
             control_.accept_one([this](const std::string& r){ return handle_request(r); });
         }
     }
@@ -726,6 +710,7 @@ std::string App::handle_request(const std::string& req) {
 
     if (req == "pet:toggle") {
         pet_visible_ = !pet_visible_;
+        cursor_->set_visible(pet_visible_);
         if (pet_visible_) update_season();
         else { tree_grab_.reset(); sound_.stop(); next_meow_ = {}; }
         update_input();

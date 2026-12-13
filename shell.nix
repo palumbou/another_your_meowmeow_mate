@@ -23,6 +23,7 @@ pkgs.mkShell {
     wayland
     wayland-protocols
     wayland-scanner
+    glib
     cairo
     pango
     gcc

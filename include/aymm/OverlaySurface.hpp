@@ -1,6 +1,7 @@
 #pragma once
 
 #include "aymm/Config.hpp"
+#include "aymm/CursorProvider.hpp"
 
 #include <array>
 #include <cstdint>
@@ -20,7 +21,7 @@ struct Rect {
     }
 };
 
-// One transparent wlr-layer-shell overlay per wl_output. The caller supplies
+// Layer-shell surfaces or GNOME Shell actors. The caller supplies
 // a draw callback that paints onto a Cairo context covering each output. The
 // pet position is expressed in compositor-global coordinates; per-output
 // surfaces apply the right translation before invoking the draw callback so
@@ -53,10 +54,13 @@ public:
     void set_pointer_callback(PointerFn fn) { pointer_cb_ = std::move(fn); }
     const PointerFn& pointer_callback() const { return pointer_cb_; }
 
-    int run();
+    std::optional<CursorPos> cursor_position() const;
+    const char* cursor_backend() const;
+    void set_tracking(bool enabled);
     void quit() { should_quit_ = true; }
     bool should_quit() const { return should_quit_; }
 
+    bool uses_gnome() const;
     int  display_fd() const;
     bool dispatch_pending();
     void schedule_redraw();

@@ -5,6 +5,7 @@
 , wayland
 , wayland-protocols
 , wayland-scanner
+, glib
 , cairo
 , pango
 , makeWrapper
@@ -18,7 +19,7 @@ stdenv.mkDerivation (finalAttrs: {
   src = lib.cleanSource ../.;
 
   nativeBuildInputs = [ cmake pkg-config wayland-scanner makeWrapper ];
-  buildInputs = [ wayland wayland-protocols cairo pango ];
+  buildInputs = [ wayland wayland-protocols glib cairo pango ];
 
   doCheck = true;
   postInstall = ''
@@ -26,7 +27,7 @@ stdenv.mkDerivation (finalAttrs: {
   '';
 
   meta = with lib; {
-    description = "Wayland-native desktop pet that chases your cursor under Hyprland";
+    description = "Wayland-native desktop pet that chases your cursor";
     license = licenses.cc-by-nc-40;
     platforms = platforms.linux;
     mainProgram = "aymm";

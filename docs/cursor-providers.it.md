@@ -1,69 +1,53 @@
-# Cursor providers — Vincoli Wayland e note sui provider
+# Il puntatore su Wayland
 
-> **Lingue disponibili**: [English](cursor-providers.md) | [Italiano (corrente)](cursor-providers.it.md)
+[English](cursor-providers.md) · [Italiano](cursor-providers.it.md)
 
+Usa `cursor_source=auto` nel file `~/.config/aymm/aymm.conf`. Se avevi
+copiato un vecchio esempio, controlla che non imponga `hyprland`.
+La riga `aymm: cursor provider = …` nel terminale indica la sorgente scelta.
+`cursor_poll_hz` regola il ritmo dell'inseguimento. Il valore predefinito è 30.
 
-Wayland deliberatamente non espone la posizione globale del cursore ai
-client generici: ogni evento `wl_pointer` è scoped a una surface che ha
-focus. Un desktop pet "cursor chase" ha quindi bisogno di una sorgente
-fuori-banda. aymm la astrae dietro `CursorProvider`.
+## Come viene scelta la sorgente
 
-## hyprland (default)
+Il protocollo base di Wayland consegna gli eventi del mouse alle superfici
+interessate. Un gatto che vuole attraversare tutto lo schermo ha bisogno di
+un'altra interfaccia. Il programma cerca le seguenti integrazioni.
 
-Si connette al socket1 IPC di Hyprland in
-`$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/.socket.sock` e manda
-il comando `cursorpos` — lo stesso comando che `hyprctl cursorpos` usa.
-Ogni poll apre una connessione fresca (il socket1 di Hyprland è
-one-shot per connessione); rispetto al fork di `hyprctl` per ogni poll
-risparmia praticamente tutto il costo (no exec, no startup Lua/CLI), ma
-resta polling, capped da `cursor_poll_hz`.
+- **GNOME Shell**. In assenza di layer-shell, l'[estensione](../README.it.md#attivare-lestensione-gnome)
+  mostra i disegni di Cairo in piccoli riquadri e intercetta i clic solo nelle
+  zone interattive. Invia la posizione al client collegato tramite il bus D-Bus
+  di sessione quando cambia. Usa `monitor=auto` per tutti gli schermi.
+  I gatti sono sopra le finestre, indipendentemente da `overlay_layer`.
+  La disattivazione dell'estensione chiude la sessione del pet.
+- **Hyprland** (`hyprland`). Legge `cursorpos` dal socket IPC individuato con
+  `HYPRLAND_INSTANCE_SIGNATURE`, senza avviare `hyprctl`.
+- **KDE Plasma 6** (`kwin`). Con KDE in `XDG_CURRENT_DESKTOP` o
+  `KDE_FULL_SESSION`, aymm carica in KWin uno script temporaneo che osserva
+  [workspace.cursorPos](https://develop.kde.org/docs/plasma/kwin/api/).
+  Il file viene rimosso dopo l'avvio. Nascondere il gatto o uscire scarica lo
+  script. Se il processo termina bruscamente lo script controlla ogni cinque
+  secondi se il client è ancora presente. Serve l'accesso a KWin sul bus di
+  sessione. Se gli script sono bloccati, resta disponibile la visualizzazione.
+- **Wayfire** (`wayfire`). Il socket `WAYFIRE_SOCKET` deve offrire
+  [window-rules/get_cursor_position](https://github.com/WayfireWM/wayfire/blob/master/plugins/ipc-rules/ipc-rules.cpp).
+  Su Wayfire 0.10.1 controlla che `ipc` e `ipc-rules` siano fra i plugin attivi.
+- **Sway e compositor compatibili** (`wlroots`). Servono layer-shell e i
+  protocolli `ext-image-capture-source-v1` e
+  [ext-image-copy-capture-v1](https://wayland.app/protocols/ext-image-copy-capture-v1)
+  con eventi di posizione. La build deve trovare gli XML in `wayland-protocols`.
+  Ogni schermo converte le coordinate del puntatore in coordinate logiche.
+  Il programma non richiede immagini del desktop o del cursore. Se il compositor
+  non invia gli eventi, l'inseguimento non è disponibile.
 
-Il socket2 di Hyprland (event stream) **non** trasmette il movimento del
-cursore by design, quindi un vero modello push non è disponibile senza
-modifiche lato compositor.
+## Scelte manuali e limiti
 
-## evdev (fallback per i non-Hyprland)
+Per forzare una sorgente usa il nome fra parentesi. Con `cursor_source=null`
+il programma disattiva l'inseguimento. Le animazioni, l'albero e il Pomodoro
+restano disponibili. Con `behavior=idle` il gatto principale resta fermo.
 
-Legge `/dev/input/event*` direttamente e accumula i delta `EV_REL` per
-mantenere un cursore globale virtuale clampato ai bounds del compositor.
-Richiede che l'utente sia nel gruppo `input` (o una regola udev che
-conceda l'accesso).
-
-**Caveat importante**: la maggior parte dei compositor Wayland moderni
-(KDE Plasma 6, sway, Wayfire, ecc.) usa libinput, che chiama
-`EVIOCGRAB` sui device input per averne possesso esclusivo. Quando
-succede, le `read()` di aymm restituiscono zero eventi anche se gli
-fd sono stati aperti correttamente. Il gatto verrà disegnato lo stesso
-ma non inseguirà il cursore. Non c'è API pubblica Wayland o KDE/GNOME
-per leggere la posizione globale del cursore da un client comune,
-quindi è un limite stack-level che non possiamo aggirare — Hyprland è
-l'eccezione perché ha la sua IPC.
-
-**Privacy**: il provider evdev di aymm whitelist-a solo gli eventi
-`EV_REL` X/Y. Eventi tastiera, eventi pulsante, e eventi touch
-assoluti vengono ignorati. Non logghiamo mai i codici grezzi.
-
-## wlroots (riservato)
-
-Riservato per un'implementazione futura basata su un protocollo Wayland
-unstable (es. `ext_input_capture_v1` quando si stabilizza). Non
-implementato oggi.
-
-## null
-
-Restituisce sempre "unknown". Usato quando nessun altro provider può
-essere portato su. Il pet sta fermo e fa le transizioni idle/sleep.
-
-## Auto-detection
-
-`cursor_source=auto` (il default) sceglie il miglior provider disponibile:
-
-1. Se `HYPRLAND_INSTANCE_SIGNATURE` è settato e il socket IPC è
-   raggiungibile, usa **hyprland**.
-2. Altrimenti prova **evdev**. Se viene rilevato KDE Plasma, l'utente
-   viene avvisato che la chase loop probabilmente non funzionerà a
-   causa del grab di libinput.
-3. Se nessun provider è disponibile, fallback a **null**.
-
-Passa `cursor_source=hyprland` o `cursor_source=evdev` per bypassare
-l'auto-detect.
+Su niri 26.04 e altri compositor con solo layer-shell manca una sorgente
+automatica di coordinate globali. `cursor_source=evdev` è un'opzione esplicita
+per chi ha già accesso ai dispositivi di input. Somma gli spostamenti relativi
+X/Y a partire dal centro dello schermo. Accelerazione, touchpad e cambi di
+monitor possono far divergere la stima dalla posizione reale. La modalità
+automatica non apre `/dev/input`. Esegui aymm come utente della sessione grafica.

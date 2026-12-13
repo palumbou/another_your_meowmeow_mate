@@ -9,9 +9,8 @@ namespace aymm {
 
 // Reads relative pointer movement (EV_REL X/Y) from /dev/input/event* and
 // maintains a virtual cursor position clamped to the compositor bounds the
-// caller installs via set_bounds(). Works on any compositor that exposes
-// such devices — used as the fallback when we're not on Hyprland (e.g.
-// KDE Plasma 6, sway without IPC, etc).
+// caller installs via set_bounds(). Only used when explicitly selected.
+// Relative deltas do not account for compositor pointer acceleration.
 //
 // Permission: /dev/input nodes are typically owned by root:input. The
 // caller account must be in the `input` group, OR a udev rule must grant

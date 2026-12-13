@@ -1,4 +1,9 @@
 #include "aymm/OverlaySurface.hpp"
+#include "GnomeOverlay.hpp"
+#ifdef AYMM_CURSOR_SESSION
+#include "ext-image-copy-capture-v1-client-protocol.h"
+#include "ext-image-capture-source-v1-client-protocol.h"
+#endif
 
 #include <algorithm>
 #include <array>
@@ -88,6 +93,16 @@ struct OverlaySurface::OutputSurface {
     int             phys_w   = 0;
     int             phys_h   = 0;
     bool            geom_done = false;
+#ifdef AYMM_CURSOR_SESSION
+    bool rotated = false;
+    ext_image_copy_capture_cursor_session_v1* cursor = nullptr;
+    std::optional<CursorPos> pixel;
+    void drop_cursor() {
+        if (cursor) ext_image_copy_capture_cursor_session_v1_destroy(cursor);
+        cursor = nullptr;
+        pixel.reset();
+    }
+#endif
 
     wl_surface*              surface       = nullptr;
     zwlr_layer_surface_v1*   layer_surface = nullptr;
@@ -124,6 +139,9 @@ struct OverlaySurface::OutputSurface {
 
     ~OutputSurface() {
         close_layer();
+#ifdef AYMM_CURSOR_SESSION
+        drop_cursor();
+#endif
         if (logical_output) zxdg_output_v1_destroy(logical_output);
         if (output) {
             if (wl_output_get_version(output) >= WL_OUTPUT_RELEASE_SINCE_VERSION)
@@ -141,10 +159,17 @@ struct OverlaySurface::Impl {
     zwlr_layer_shell_v1*     layer_shell = nullptr;
     zxdg_output_manager_v1*  output_manager = nullptr;
     wl_seat*                 seat        = nullptr;
+    uint32_t                 seat_name   = 0;
     wl_pointer*              pointer     = nullptr;
 
     std::vector<std::unique_ptr<OutputSurface>> outputs;
     InputRegions regions{};
+    std::unique_ptr<GnomeOverlay> gnome;
+    bool tracking = false;
+#ifdef AYMM_CURSOR_SESSION
+    ext_image_copy_capture_manager_v1* capture = nullptr;
+    ext_output_image_capture_source_manager_v1* sources = nullptr;
+#endif
     bool ready = false;
     OverlayLayer  layer = OverlayLayer::Overlay;
     std::string   monitor_request = "auto";
@@ -192,8 +217,11 @@ void set_output_origin(OverlaySurface::OutputSurface* o, int x, int y) {
 
 void output_geometry(void* data, wl_output*, int32_t x, int32_t y,
                      int32_t /*pw*/, int32_t /*ph*/, int32_t /*subpixel*/,
-                     const char*, const char*, int32_t /*transform*/) {
+                     const char*, const char*, int32_t transform) {
     auto* o = static_cast<OverlaySurface::OutputSurface*>(data);
+#ifdef AYMM_CURSOR_SESSION
+    o->rotated = (transform & 1) != 0;
+#endif
     // Some compositors send (0, 0) for every wl_output. The cursor and
     // layer surfaces use the logical coordinates supplied by xdg-output.
     if (!o->have_logical_position) set_output_origin(o, x, y);
@@ -379,6 +407,9 @@ void layer_closed(void* data, zwlr_layer_surface_v1*) {
     auto* impl = ImplAccess::impl_of(o->parent);
     if (impl->pointer_focus == o) impl->clear_pointer_focus();
     o->close_layer();
+#ifdef AYMM_CURSOR_SESSION
+    o->drop_cursor();
+#endif
 }
 
 const zwlr_layer_surface_v1_listener kLayerListener = { layer_configure, layer_closed };
@@ -450,6 +481,34 @@ const wl_pointer_listener kPointerListener = {
 #endif
 };
 
+// Only subscribe to hotspot positions. No screenshot, cursor image or
+// capture buffer is ever requested from the compositor.
+void sync_cursor(OverlaySurface::Impl* impl, OverlaySurface::OutputSurface* o) {
+#ifdef AYMM_CURSOR_SESSION
+    using Session = ext_image_copy_capture_cursor_session_v1;
+    static const ext_image_copy_capture_cursor_session_v1_listener listener{
+        [](void*, Session*) {},
+        [](void* data, Session*) {
+            static_cast<OverlaySurface::OutputSurface*>(data)->pixel.reset();
+        },
+        [](void* data, Session*, int32_t x, int32_t y) {
+            static_cast<OverlaySurface::OutputSurface*>(data)->pixel = CursorPos{x, y};
+        },
+        [](void*, Session*, int32_t, int32_t) {}
+    };
+    if (!impl->tracking || !impl->pointer || !impl->capture || !impl->sources || !o->surface) {
+        o->drop_cursor();
+        return;
+    }
+    if (o->cursor) return;
+    auto* source = ext_output_image_capture_source_manager_v1_create_source(impl->sources, o->output);
+    o->cursor = ext_image_copy_capture_manager_v1_create_pointer_cursor_session(
+        impl->capture, source, impl->pointer);
+    ext_image_copy_capture_cursor_session_v1_add_listener(o->cursor, &listener, o);
+    ext_image_capture_source_v1_destroy(source);
+#endif
+}
+
 void seat_capabilities(void* data, wl_seat* seat, uint32_t caps) {
     auto* impl = static_cast<OverlaySurface::Impl*>(data);
     const bool has_pointer = caps & WL_SEAT_CAPABILITY_POINTER;
@@ -461,6 +520,7 @@ void seat_capabilities(void* data, wl_seat* seat, uint32_t caps) {
         wl_pointer_release(impl->pointer);
         impl->pointer = nullptr;
     }
+    for (auto& o : impl->outputs) sync_cursor(impl, o.get());
 }
 
 void seat_name(void*, wl_seat*, const char*) {}
@@ -473,6 +533,7 @@ void build_surface_for(OverlaySurface::OutputSurface* o, OverlaySurface::Impl* i
     o->surface_built = true;
 
     o->surface = wl_compositor_create_surface(impl->compositor);
+    sync_cursor(impl, o);
 
     // Empty input region — overlay never steals input.
     wl_region* empty = wl_compositor_create_region(impl->compositor);
@@ -523,7 +584,16 @@ void registry_global(void* data, wl_registry* reg, uint32_t name,
         wl_output_add_listener(o->output, &kOutputListener, o.get());
         bind_logical_output(o.get(), p->output_manager);
         p->outputs.push_back(std::move(o));
-    } else if (std::strcmp(interface, wl_seat_interface.name) == 0) {
+#ifdef AYMM_CURSOR_SESSION
+    } else if (std::strcmp(interface, ext_image_copy_capture_manager_v1_interface.name) == 0) {
+        p->capture = static_cast<ext_image_copy_capture_manager_v1*>(
+            wl_registry_bind(reg, name, &ext_image_copy_capture_manager_v1_interface, 1));
+    } else if (std::strcmp(interface, ext_output_image_capture_source_manager_v1_interface.name) == 0) {
+        p->sources = static_cast<ext_output_image_capture_source_manager_v1*>(
+            wl_registry_bind(reg, name, &ext_output_image_capture_source_manager_v1_interface, 1));
+#endif
+    } else if (!p->seat && std::strcmp(interface, wl_seat_interface.name) == 0 && version >= 5) {
+        p->seat_name = name;
         p->seat = static_cast<wl_seat*>(
             wl_registry_bind(reg, name, &wl_seat_interface, std::min<uint32_t>(version, 7)));
         wl_seat_add_listener(p->seat, &kSeatListener, p);
@@ -531,6 +601,11 @@ void registry_global(void* data, wl_registry* reg, uint32_t name,
 }
 void registry_global_remove(void* data, wl_registry*, uint32_t name) {
     auto* impl = static_cast<OverlaySurface::Impl*>(data);
+    if (impl->seat && impl->seat_name == name) {
+        seat_capabilities(impl, impl->seat, 0);
+        wl_seat_release(impl->seat);
+        impl->seat = nullptr;
+    }
     std::erase_if(impl->outputs, [&](const auto& output) {
         if (output->global_name != name) return false;
         if (impl->pointer_focus == output.get()) impl->clear_pointer_focus();
@@ -548,6 +623,10 @@ OverlaySurface::OverlaySurface() : impl_(std::make_unique<Impl>()) { impl_->pare
 OverlaySurface::~OverlaySurface() {
     if (!impl_) return;
     impl_->outputs.clear();
+#ifdef AYMM_CURSOR_SESSION
+    if (impl_->capture) ext_image_copy_capture_manager_v1_destroy(impl_->capture);
+    if (impl_->sources) ext_output_image_capture_source_manager_v1_destroy(impl_->sources);
+#endif
     if (impl_->output_manager) zxdg_output_manager_v1_destroy(impl_->output_manager);
     if (impl_->pointer) wl_pointer_release(impl_->pointer);
     if (impl_->seat)    wl_seat_release(impl_->seat);
@@ -556,6 +635,7 @@ OverlaySurface::~OverlaySurface() {
 
 void OverlaySurface::set_input_regions(const InputRegions& regions) {
     impl_->regions = regions;
+    if (impl_->gnome) return;
     if (!impl_->compositor) return;
     for (auto& o : impl_->outputs) {
         if (!o->configured || !o->surface) continue;
@@ -579,6 +659,10 @@ void OverlaySurface::set_input_regions(const InputRegions& regions) {
 }
 
 Rect OverlaySurface::output_at(double x, double y) const {
+    if (impl_->gnome) {
+        for (auto r : impl_->gnome->monitors()) if (r.contains(x, y)) return r;
+        return {};
+    }
     for (const auto& o : impl_->outputs) {
         const Rect r{o->origin_x, o->origin_y, o->width, o->height};
         if (o->configured && r.contains(x, y)) return r;
@@ -629,7 +713,11 @@ bool OverlaySurface::connect(const Config& cfg, std::string& err) {
     wl_display_roundtrip(impl_->display);   // globals announced
     wl_display_roundtrip(impl_->display);   // wl_output events arrive
 
-    if (!impl_->compositor || !impl_->shm || !impl_->layer_shell) {
+    if (!impl_->layer_shell) {
+        impl_->gnome = std::make_unique<GnomeOverlay>(*this, impl_->regions);
+        return impl_->gnome->connect(cfg, err);
+    }
+    if (!impl_->compositor || !impl_->shm) {
         err = "compositor missing required globals (compositor/shm/wlr-layer-shell)";
         return false;
     }
@@ -654,6 +742,10 @@ bool OverlaySurface::connect(const Config& cfg, std::string& err) {
     for (auto& o : impl_->outputs) build_surface_for(o.get(), impl_.get());
     wl_display_roundtrip(impl_->display); // first configure events
     return true;
+}
+
+bool OverlaySurface::uses_gnome() const {
+    return bool(impl_->gnome);
 }
 
 int OverlaySurface::display_fd() const {
@@ -681,41 +773,71 @@ bool OverlaySurface::dispatch_pending() {
 }
 
 void OverlaySurface::schedule_redraw() {
+    if (impl_->gnome) return impl_->gnome->redraw();
     for (auto& o : impl_->outputs) {
         o->redraw_pending = true;
         render_output_with(o.get(), impl_.get());
     }
 }
 
-int OverlaySurface::run() {
-    while (!should_quit_) {
-        if (wl_display_dispatch(impl_->display) < 0) return 1;
+void OverlaySurface::set_tracking(bool enabled) {
+    if (impl_->gnome) return impl_->gnome->set_tracking(enabled);
+    impl_->tracking = enabled;
+    for (auto& o : impl_->outputs) sync_cursor(impl_.get(), o.get());
+    wl_display_flush(impl_->display);
+}
+
+const char* OverlaySurface::cursor_backend() const {
+    if (impl_->gnome) return "GNOME Shell";
+#ifdef AYMM_CURSOR_SESSION
+    if (impl_->capture && impl_->sources) return "Wayland cursor session";
+#endif
+    return nullptr;
+}
+
+std::optional<CursorPos> OverlaySurface::cursor_position() const {
+    if (impl_->gnome) return impl_->gnome->cursor();
+#ifdef AYMM_CURSOR_SESSION
+    for (const auto& o : impl_->outputs) {
+        if (!o->configured || !o->pixel) continue;
+        const int w = o->rotated ? o->phys_h : o->phys_w;
+        const int h = o->rotated ? o->phys_w : o->phys_h;
+        // The image can straddle two outputs. Only the output containing
+        // the actual hotspot owns the position.
+        if (!Rect{0, 0, w, h}.contains(o->pixel->x, o->pixel->y)) continue;
+        return CursorPos{o->origin_x + int(int64_t(o->pixel->x) * o->width / w),
+                         o->origin_y + int(int64_t(o->pixel->y) * o->height / h)};
     }
-    return 0;
+#endif
+    return {};
 }
 
 Rect OverlaySurface::compositor_bounds() const {
     Rect r{};
     bool seen = false;
-    for (const auto& o : impl_->outputs) {
-        if (!o->configured) continue;
-        const int ow = o->width  > 0 ? o->width  : o->phys_w;
-        const int oh = o->height > 0 ? o->height : o->phys_h;
-        if (!seen) {
-            r = Rect{ o->origin_x, o->origin_y, ow, oh };
-            seen = true;
-        } else {
-            const int x1 = std::min(r.x, o->origin_x);
-            const int y1 = std::min(r.y, o->origin_y);
-            const int x2 = std::max(r.x + r.w, o->origin_x + ow);
-            const int y2 = std::max(r.y + r.h, o->origin_y + oh);
-            r = Rect{ x1, y1, x2 - x1, y2 - y1 };
+    auto include = [&](Rect output) {
+        if (!seen) r = output;
+        else {
+            const int right = std::max(r.x + r.w, output.x + output.w);
+            const int bottom = std::max(r.y + r.h, output.y + output.h);
+            r.x = std::min(r.x, output.x);
+            r.y = std::min(r.y, output.y);
+            r.w = right - r.x;
+            r.h = bottom - r.y;
         }
+        seen = true;
+    };
+    if (impl_->gnome) {
+        for (auto rect : impl_->gnome->monitors()) include(rect);
+    } else {
+        for (auto& o : impl_->outputs)
+            if (o->configured) include({o->origin_x, o->origin_y, o->width, o->height});
     }
     return r;
 }
 
 Rect OverlaySurface::primary_output_rect() const {
+    if (impl_->gnome) return impl_->gnome->monitors().front();
     for (const auto& o : impl_->outputs) {
         if (!o->configured) continue;
         const int ow = o->width  > 0 ? o->width  : o->phys_w;

@@ -1,0 +1,8 @@
+{
+  "uuid": "aymm@palumbou.github.io",
+  "name": "Another Your MeowMeow Mate",
+  "description": "Display aymm pets on GNOME Wayland and share the pointer position with the running pet.",
+  "shell-version": ["45", "46", "47", "48", "49", "50", "51"],
+  "url": "https://github.com/palumbou/another_your_meowmeow_mate",
+  "version": 1
+}

@@ -6,7 +6,7 @@
 
 namespace aymm {
 
-enum class CursorSource { Auto, Hyprland, Wlroots, Evdev, Null };
+enum class CursorSource { Auto, Hyprland, KWin, Wayfire, Wlroots, Evdev, Null };
 enum class Behavior     { CursorChase, Idle };
 enum class OverlayLayer { Background, Bottom, Top, Overlay };
 
