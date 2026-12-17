@@ -30,6 +30,8 @@ Dal **15 novembre al 6 gennaio inclusi** i gatti portano il cappello di
 Babbo Natale e l’albero compare in basso al centro dello schermo principale.
 **Trascinalo con il tasto sinistro** per spostarlo dove vuoi durante la
 sessione. Poi **fai clic destro sull’albero** e ascolta cosa succede! 🎄
+Un indizio per le orecchie più curiose… con due tasti del mouse puoi
+far cantare anche i gatti.
 
 Sulle sei punte dei rami dondolano le palline. Lascia fermo il mouse per
 cinque secondi e il gatto principale sceglierà una delle due più basse.
