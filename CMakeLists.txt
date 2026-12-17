@@ -59,6 +59,7 @@ add_library(aymm_core STATIC
     src/pet/ActionState.cpp
     src/animation/SpriteSheet.cpp
     src/animation/Animation.cpp
+    src/animation/Choir.cpp
     src/animation/ProceduralCat.cpp
     src/animation/PetScene.cpp
     src/animation/SpeechBubble.cpp
@@ -149,6 +150,9 @@ if(BUILD_TESTING)
     add_executable(test_christmas tests/christmas.cpp)
     target_link_libraries(test_christmas PRIVATE aymm_core)
     add_test(NAME christmas_calendar COMMAND test_christmas)
+    add_executable(test_choir tests/choir.cpp)
+    target_link_libraries(test_choir PRIVATE aymm_core)
+    add_test(NAME christmas_choir COMMAND test_choir)
     add_executable(test_tree_chase tests/tree_chase.cpp)
     target_link_libraries(test_tree_chase PRIVATE aymm_core)
     add_test(NAME tree_chase COMMAND test_tree_chase)

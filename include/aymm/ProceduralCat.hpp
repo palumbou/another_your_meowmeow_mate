@@ -2,6 +2,7 @@
 
 #include "aymm/Pet.hpp"
 #include "aymm/ActionState.hpp"
+#include "aymm/Choir.hpp"
 #include <array>
 #include <memory>
 #include <cairo/cairo.h>
@@ -27,13 +28,18 @@ void draw_procedural_cat(cairo_t* cr,
                          PetState state,
                          Direction direction,
                          int frame, bool santa_hat = false, Coat coat = coats.front(),
-                         double paw_reach = -1.0, ActionState::Effect action = ActionState::Effect::None);
+                         double paw_reach = -1.0, ActionState::Effect action = ActionState::Effect::None,
+                         ChoirPose choir = ChoirPose::Off);
 
 class CatRenderer {
 public:
     CatRenderer(double scale, Coat coat) : scale_(scale), coat_(coat) {}
     void draw(cairo_t* cr, Vec2 position, PetState state, Direction direction,
-              int frame, bool santa_hat, double reach = -1, ActionState::Effect action = ActionState::Effect::None);
+              int frame, bool santa_hat, double reach = -1, ActionState::Effect action = ActionState::Effect::None,
+              ChoirPose choir = ChoirPose::Off);
+    void sing(cairo_t* cr, Vec2 position, Direction direction, int frame, bool santa_hat, ChoirPose choir) {
+        draw(cr, position, PetState::Idle, direction, frame, santa_hat, -1, ActionState::Effect::None, choir);
+    }
 
 private:
     struct Release { void operator()(cairo_surface_t* s) const { cairo_surface_destroy(s); } };
@@ -48,6 +54,7 @@ private:
     int last_frame_ = -1;
     double last_reach_ = -1;
     ActionState::Effect last_action_ = ActionState::Effect::None;
+    ChoirPose last_choir_ = ChoirPose::Off;
 };
 
 } // namespace aymm

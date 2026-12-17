@@ -2,6 +2,7 @@
 
 #include "aymm/ActionState.hpp"
 #include "aymm/Animation.hpp"
+#include "aymm/Choir.hpp"
 #include "aymm/Config.hpp"
 #include "aymm/ControlSocket.hpp"
 #include "aymm/CursorChaseBehavior.hpp"
@@ -45,6 +46,7 @@ private:
     void update_input();
     void on_pointer(OverlaySurface::PointerEvent event, uint32_t button, double gx, double gy);
     bool update_companions(bool initialize = false);
+    bool singing() const { return choir_ != ChoirPose::Off; }
     bool focus() const;
     void draw(const OverlaySurface::Paint& paint, Rect viewport);
     void draw_main(cairo_t* cr);
@@ -83,6 +85,7 @@ private:
     std::vector<Companion>  companions_;
     CatRenderer             main_art_{4.0, coats.front()};
     SoundPlayer             sound_;
+    ChoirPose               choir_ = ChoirPose::Off;
     Pet::Clock::time_point  next_meow_{};
     bool                    christmas_ = false;
     std::optional<ChristmasTree> tree_;

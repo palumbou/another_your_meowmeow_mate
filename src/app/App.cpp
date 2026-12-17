@@ -220,7 +220,7 @@ int App::run() {
     EventSource display(overlay_.display_fd()), timer(tfd), control(control_.listen_fd());
     const auto pose = [this] {
         return std::tuple{pet_.position.x, pet_.position.y, pet_.fsm.state(),
-                          pet_.fsm.direction(), pet_.fsm.frame()};
+                          pet_.fsm.direction(), pet_.fsm.frame(), choir_};
     };
     bool had_bubble = bubble_.active();
     int armed_hz = -1;
@@ -229,7 +229,9 @@ int App::run() {
         // A hidden pet only needs ticks to service a running timer or a pending farewell.
         const auto phase = pomodoro_.phase();
         const bool needs_clock = quit_at_ || (phase != PomodoroPhase::Stopped && phase != PomodoroPhase::Paused);
-        const int hz = pet_visible_ ? tick_hz : static_cast<int>(needs_clock);
+        // Even a low cursor polling rate must catch the short syllables.
+        const int visible_hz = (singing() || sound_.choir_started()) ? 30 : tick_hz;
+        const int hz = pet_visible_ ? visible_hz : static_cast<int>(needs_clock);
         if (hz != armed_hz) {
             const long ns = hz ? 1'000'000'000L / hz : 0;
             itimerspec spec{};
@@ -290,14 +292,25 @@ void App::on_tick() {
 
     if (cfg_.sound_enabled) {
         sound_.reap();
+        const auto start = sound_.choir_started();
+        choir_ = start ? choir_pose(std::chrono::duration_cast<std::chrono::milliseconds>(now - *start))
+                       : ChoirPose::Off;
         if (now >= next_meow_) {
-            if (next_meow_ != Pet::Clock::time_point{} && !focus() && !quit_at_) {
+            if (next_meow_ != Pet::Clock::time_point{} && !singing() && !focus() && !quit_at_) {
                 constexpr const char* calls[] = {"meow-1.ogg", "meow-2.ogg", "meow-3.ogg"};
                 sound_.play(calls[std::uniform_int_distribution<int>(0, 2)(random_)]);
             }
             auto delay = std::uniform_int_distribution<int>(cfg_.meow_min_seconds, cfg_.meow_max_seconds);
             next_meow_ = now + std::chrono::seconds(delay(random_));
         }
+    }
+
+    // Keep the cats where they are. Pomodoro and the tree's lights keep ticking.
+    if (singing()) {
+        pet_.has_target = false;
+        pet_.fsm.set_state(PetState::Idle, now);
+        pet_.fsm.tick(now, false);
+        return;
     }
 
     // Active right-click action takes precedence over chase / pomodoro.
@@ -455,7 +468,7 @@ void App::on_pointer(OverlaySurface::PointerEvent event, uint32_t button, double
     }
     if (tree_grab_ && tree_) {
         if (event == Event::Press && button == right && cfg_.sound_enabled && tree_->contains(gx, gy)) {
-            sound_.play("christmas-cats.ogg", true);
+            sound_.play(choir_clip, true);
         } else if (event == Event::Motion || (event == Event::Release && button == left)) {
             Rect screen = overlay_.output_at(gx, gy);
             if (!screen.w) screen = tree_->output;
@@ -476,7 +489,7 @@ void App::on_pointer(OverlaySurface::PointerEvent event, uint32_t button, double
         }
         return;
     }
-    if (button != right || std::hypot(gx - pet_.position.x, gy - pet_.position.y) > 100.0) return;
+    if (singing() || button != right || std::hypot(gx - pet_.position.x, gy - pet_.position.y) > 100.0) return;
     const Direction d = pet_.fsm.direction();
     const bool east = d == Direction::None || d == Direction::E || d == Direction::NE || d == Direction::SE;
     action_.trigger_next(ActionState::Clock::now(), pet_.position.x, pet_.position.y, east);
@@ -541,7 +554,7 @@ void App::update_input() {
 }
 
 bool App::update_companions(bool initialize) {
-    if (companions_.empty()) return false;
+    if (companions_.empty() || singing()) return false;
     const auto now = Pet::Clock::now();
     const Rect primary = overlay_.primary_output_rect();
     if (!primary.w || !primary.h) return false;
@@ -632,6 +645,11 @@ void App::draw(const OverlaySurface::Paint& paint, Rect viewport) {
         const Pet& cat = companion.pet;
         if (!nearby.contains(cat.position.x, cat.position.y)) continue;
         paint([&](cairo_t* cr) {
+            if (singing()) {
+                companion.art.sing(cr, cat.position, cat.fsm.direction(), pet_.fsm.frame() + 3 * i,
+                                   christmas_, choir_);
+                return;
+            }
             const int frame = cat.fsm.frame() + 3 * i;
             const double reach = companion.playing ? tree_paw_reach(frame * 2) : -1;
             companion.art.draw(cr, cat.position, cat.fsm.state(), cat.fsm.direction(),
@@ -656,12 +674,16 @@ void App::draw_main(cairo_t* cr) {
     const auto playing = chase_->playing_side();
     const bool from_right = playing == TreeSide::Right;
     if (sheet_ && animations_) {
-        const auto* af = animations_->resolve(playing ? PetState::Scratch : pet_.fsm.state(),
-                                              pet_.fsm.direction());
+        const auto* song = singing() ? sheet_->animation("sing") : nullptr;
+        const auto* af = song && !song->frames.empty() ? song :
+            animations_->resolve(playing ? PetState::Scratch : pet_.fsm.state(), pet_.fsm.direction());
         if (playing && (!af || af->frames.empty()))
             af = animations_->resolve(PetState::Idle, pet_.fsm.direction());
         if (af && !af->frames.empty()) {
-            const auto [col, row] = af->frames[pet_.fsm.frame() % af->frames.size()];
+            const auto index = af == song
+                ? std::min(static_cast<size_t>(choir_) - 1, af->frames.size() - 1)
+                : frame % af->frames.size();
+            const auto [col, row] = af->frames[index];
             cairo_save(cr);
             const double dx = pet_.position.x - sheet_->frame_w() / 2.0;
             const double dy = pet_.position.y - sheet_->frame_h() / 2.0;
@@ -682,6 +704,8 @@ void App::draw_main(cairo_t* cr) {
             cairo_fill(cr);
             cairo_restore(cr);
         }
+    } else if (singing()) {
+        main_art_.sing(cr, pet_.position, pet_.fsm.direction(), frame, christmas_, choir_);
     } else {
         // The built-in poses share the same scale and origin.
         auto pose = pet_.fsm.state();
@@ -698,7 +722,7 @@ void App::draw_main(cairo_t* cr) {
 
     // Interactive action visuals (ball, food bowl, purring hearts) sit on
     // top of the cat but below the speech bubble.
-    if (action_.active()) draw_action(cr);
+    if (!singing() && action_.active()) draw_action(cr);
 
     // Speech bubble on top of everything else.
     if (bubble_.active()) {
@@ -712,6 +736,7 @@ std::string App::handle_request(const std::string& req) {
 
     if (req == "pet:toggle") {
         pet_visible_ = !pet_visible_;
+        choir_ = ChoirPose::Off;
         cursor_->set_visible(pet_visible_);
         if (pet_visible_) update_season();
         else { tree_grab_.reset(); sound_.stop(); next_meow_ = {}; }
@@ -730,7 +755,7 @@ std::string App::handle_request(const std::string& req) {
     if (req == "pet:status") {
         return std::string(persona.greeting()) + " — pet="
              + (pet_visible_ ? "visible" : "hidden")
-             + " state=" + std::string(PetStateMachine::state_name(pet_.fsm.state()));
+             + " state=" + (singing() ? "singing" : std::string(PetStateMachine::state_name(pet_.fsm.state())));
     }
     if (req == "pomodoro:start")  { pomodoro_.start();  return "ok"; }
     if (req == "pomodoro:pause")  { pomodoro_.pause();  return "ok"; }
