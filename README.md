@@ -31,6 +31,8 @@ and a lit tree appears at the bottom centre of the primary display.
 **Hold the left mouse button and drag** to move it for the rest of the
 session. Then **right-click the tree** and listen for a surprise! 🎄
 A hint for curious ears… it takes two mouse buttons to get the cats to sing.
+They sit down where they are and move their mouths in time with each meow.
+When the song ends, each cat goes back to its own activities.
 
 Six baubles swing from the branch tips. Leave the pointer still for five
 seconds and the main cat will pick a lower bauble to bat with its paw.

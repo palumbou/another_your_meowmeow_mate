@@ -1,4 +1,5 @@
 #include "aymm/SoundPlayer.hpp"
+#include "aymm/Choir.hpp"
 
 #include <cerrno>
 #include <csignal>
@@ -38,6 +39,9 @@ bool SoundPlayer::spawn(const char* player) {
     pid_t child;
     if (::posix_spawnp(&child, player, nullptr, nullptr, argv, environ) != 0) return false;
     pid_ = child;
+    // A fallback to paplay starts the same recording again from the beginning.
+    choir_started_.reset();
+    if (clip_.filename() == choir_clip) choir_started_ = std::chrono::steady_clock::now();
     return true;
 }
 

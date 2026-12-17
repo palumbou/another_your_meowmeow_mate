@@ -98,6 +98,13 @@ should replace *Jingle Bells*. Right-click again while holding the left
 button and check that the choir keeps singing without restarting. Release
 the left button and right-click to switch back to *Jingle Bells*.
 
+With three cats, check that they all sit where they are and open their mouths
+on each meow. Move the pointer during the song. The cats should stay seated
+until the song ends or you switch tracks, then resume their activities.
+For a custom PNG pack, set `anim.sing` in `sheet.conf` to four frames showing
+a closed, slightly open, wide open and rounded mouth, in that order.
+The main cat uses `anim.idle` if the pack has no singing animation.
+
 </details>
 
 Outside focus sessions, expect a meow every 20–45 seconds.

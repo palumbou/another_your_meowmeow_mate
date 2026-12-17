@@ -99,6 +99,13 @@ gatti deve sostituire *Jingle Bells*. Ripeti il clic destro tenendo premuto
 il sinistro e verifica che il coro prosegua senza ricominciare. Rilascia il
 sinistro e fai clic destro per tornare a *Jingle Bells*.
 
+Con tre gatti, controlla che tutti si siedano sul posto e aprano la bocca
+a ogni «miao». Muovi il puntatore durante il coro. I gatti devono restare
+seduti fino alla fine o al cambio di brano, poi riprendere a muoversi.
+Con un pacchetto PNG puoi definire `anim.sing` in `sheet.conf` con quattro
+fotogrammi in ordine di bocca chiusa, socchiusa, aperta e arrotondata.
+Se manca questa animazione, il gatto principale usa `anim.idle`.
+
 </details>
 
 Fuori dal focus puoi sentire un miagolio ogni 20–45 secondi.

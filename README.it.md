@@ -31,7 +31,8 @@ Babbo Natale e l’albero compare in basso al centro dello schermo principale.
 **Trascinalo con il tasto sinistro** per spostarlo dove vuoi durante la
 sessione. Poi **fai clic destro sull’albero** e ascolta cosa succede! 🎄
 Un indizio per le orecchie più curiose… con due tasti del mouse puoi
-far cantare anche i gatti.
+far cantare anche i gatti. Si siedono dove sono e muovono il musetto
+a tempo con i «miao». Finito il coro, ognuno torna alle sue attività.
 
 Sulle sei punte dei rami dondolano le palline. Lascia fermo il mouse per
 cinque secondi e il gatto principale sceglierà una delle due più basse.

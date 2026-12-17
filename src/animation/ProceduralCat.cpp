@@ -18,9 +18,34 @@ bool faces_west(Direction d) {
     return d == Direction::W || d == Direction::NW || d == Direction::SW;
 }
 
+// The upper lip stays just below the nose. The lower jaw opens on the vowel,
+// then the corners draw together for the rounded end of the meow.
+void draw_singing_mouth(cairo_t* cr, ChoirPose pose, unsigned detail) {
+    const bool rounded = pose == ChoirPose::Round;
+    const double width = rounded ? 0.94 : pose == ChoirPose::Open ? 1.76 : 1.49;
+    const double height = rounded ? 1.94 : pose == ChoirPose::Open ? 2.45 : 1.04;
+    cairo_save(cr);
+    cairo_translate(cr, 1.22, 2.07);
+    cairo_rotate(cr, -0.07);
+    cairo_move_to(cr, -width, 0.12);
+    cairo_curve_to(cr, -width * 0.62, 0.29, -0.32, 0.23, 0, -0.15);
+    cairo_curve_to(cr, 0.34, 0.18, width * 0.7, 0.26, width, 0.12);
+    cairo_curve_to(cr, width, height * 0.68, width * 0.55, height, 0, height);
+    cairo_curve_to(cr, -width * 0.62, height, -width, height * 0.62, -width, 0.12);
+    cairo_close_path(cr);
+    color(cr, 0x692f49);
+    cairo_fill_preserve(cr);
+    color(cr, detail);
+    cairo_set_line_width(cr, 0.31);
+    cairo_stroke_preserve(cr);
+    cairo_clip(cr);
+    oval(cr, -0.04, height * 1.06, width * 0.89, height * 0.49, 0xfa8d9c);
+    cairo_restore(cr);
+}
+
 // One three-quarter face for all poses. Keeping the eyes and ear markings in
 // head coordinates makes them follow the nod of a stride or the sleeping tilt.
-void draw_head(cairo_t* cr, bool eyes_closed, bool santa_hat, Coat coat) {
+void draw_head(cairo_t* cr, bool eyes_closed, bool santa_hat, Coat coat, ChoirPose choir = ChoirPose::Off) {
     const auto [fur, shade] = coat;
     const bool dark = fur == coats.back().fur;
     const unsigned detail = dark ? 0xe7deda : ink;
@@ -89,11 +114,15 @@ void draw_head(cairo_t* cr, bool eyes_closed, bool santa_hat, Coat coat) {
     cairo_curve_to(cr, 2.17, 1.27, 1.49, 1.85, 1.22, 1.91);
     cairo_close_path(cr);
     fill(cr, 0xbd7882);
-    cairo_move_to(cr, 1.24, 1.9);
-    cairo_curve_to(cr, 1.2, 2.73, 0.30, 2.93, -0.21, 2.40);
-    cairo_move_to(cr, 1.24, 2.03);
-    cairo_curve_to(cr, 1.64, 2.61, 2.18, 2.65, 2.62, 2.15);
-    stroke(cr, detail, 0.25);
+    if (choir == ChoirPose::Off || choir == ChoirPose::Seated) {
+        cairo_move_to(cr, 1.24, 1.9);
+        cairo_curve_to(cr, 1.2, 2.73, 0.30, 2.93, -0.21, 2.40);
+        cairo_move_to(cr, 1.24, 2.03);
+        cairo_curve_to(cr, 1.64, 2.61, 2.18, 2.65, 2.62, 2.15);
+        stroke(cr, detail, 0.25);
+    } else {
+        draw_singing_mouth(cr, choir, detail);
+    }
 
     for (int side : {-1, 1}) {
         cairo_move_to(cr, side * 4.95, 1.95);
@@ -218,7 +247,8 @@ void draw_walk(cairo_t* cr, int frame, bool turning, bool santa_hat, Coat coat) 
     cairo_restore(cr);
 }
 
-void draw_awake_cat(cairo_t* cr, PetState state, int frame, bool santa_hat, Coat coat, double reach, ActionState::Effect action) {
+void draw_awake_cat(cairo_t* cr, PetState state, int frame, bool santa_hat, Coat coat,
+                    double reach, ActionState::Effect action, ChoirPose choir) {
     const auto [fur, shade] = coat;
     if (state == PetState::Run || state == PetState::DirectionChange) {
         draw_walk(cr, frame, state == PetState::DirectionChange, santa_hat, coat);
@@ -270,8 +300,13 @@ void draw_awake_cat(cairo_t* cr, PetState state, int frame, bool santa_hat, Coat
         if (purring) cairo_rotate(cr, 0.15 * std::sin(frame * kPi / 6));
     }
     if (state == PetState::Wake) cairo_rotate(cr, -0.10);
+    if (choir != ChoirPose::Off) {
+        const double lift = choir == ChoirPose::Open ? 1.0 : choir == ChoirPose::Seated ? 0.0 : 0.55;
+        cairo_translate(cr, 0, -0.38 * lift);
+        cairo_rotate(cr, -0.055 * lift);
+    }
     draw_head(cr, purring || (eating && beat > 0.55) || (state == PetState::Idle && frame % 39 == 27),
-              santa_hat, coat);
+              santa_hat, coat, choir);
     cairo_restore(cr);
 }
 
@@ -360,7 +395,8 @@ void draw_procedural_cat(cairo_t* cr,
                          double scale,
                          PetState state,
                          Direction direction,
-                         int frame, bool santa_hat, Coat coat, double paw_reach, ActionState::Effect action) {
+                         int frame, bool santa_hat, Coat coat, double paw_reach, ActionState::Effect action,
+                         ChoirPose choir) {
     cairo_save(cr);
     cairo_translate(cr, cx, cy);
     cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
@@ -371,7 +407,7 @@ void draw_procedural_cat(cairo_t* cr,
     if (state == PetState::Sleep) {
         draw_basket_and_curled_cat(cr, frame, santa_hat, coat);
     } else {
-        draw_awake_cat(cr, state, frame, santa_hat, coat, paw_reach, action);
+        draw_awake_cat(cr, state, frame, santa_hat, coat, paw_reach, action, choir);
 
         if (state == PetState::Scratch) {
             cairo_set_source_rgba(cr, 0.85, 0.20, 0.20, 0.85);
@@ -389,7 +425,7 @@ void draw_procedural_cat(cairo_t* cr,
 }
 
 void CatRenderer::draw(cairo_t* cr, Vec2 position, PetState state, Direction direction,
-                       int frame, bool santa_hat, double reach, ActionState::Effect action) {
+                       int frame, bool santa_hat, double reach, ActionState::Effect action, ChoirPose choir) {
     if (festive_ != santa_hat) {
         for (auto& image : sleeping_) image.reset();
         for (auto& image : stride_) image.reset();
@@ -401,20 +437,27 @@ void CatRenderer::draw(cairo_t* cr, Vec2 position, PetState state, Direction dir
     constexpr int heights[] = {4,5,6,7,8,7,6,5,4,3,2,1,0,1,2,3};
     auto& image = state == PetState::Run ? stride_[frame % 8]
                 : state == PetState::Sleep ? sleeping_[heights[frame % 16]] : pose_;
-    if (&image == &pose_ && (state != last_state_ || frame != last_frame_ ||
-                             reach != last_reach_ || action != last_action_)) {
-        pose_.reset();
+    const bool changed = &image == &pose_ && (state != last_state_ || frame != last_frame_ ||
+                         reach != last_reach_ || action != last_action_ || choir != last_choir_);
+    if (changed) {
         last_state_ = state;
         last_frame_ = frame;
         last_reach_ = reach;
         last_action_ = action;
+        last_choir_ = choir;
     }
     const int radius = static_cast<int>(std::ceil(21 * scale_));
-    if (!image) {
-        image.reset(cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 2 * radius, 2 * radius));
+    if (!image || changed) {
+        const bool reuse = bool(image);
+        if (!reuse) image.reset(cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 2 * radius, 2 * radius));
         auto* ctx = cairo_create(image.get());
+        if (reuse) {
+            cairo_set_operator(ctx, CAIRO_OPERATOR_CLEAR);
+            cairo_paint(ctx);
+            cairo_set_operator(ctx, CAIRO_OPERATOR_OVER);
+        }
         draw_procedural_cat(ctx, radius, radius, scale_, state, Direction::E, frame, santa_hat,
-                            coat_, reach, action);
+                            coat_, reach, action, choir);
         cairo_destroy(ctx);
     }
     cairo_save(cr);
