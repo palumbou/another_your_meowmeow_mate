@@ -12,11 +12,10 @@ inspired by oneko, with no X11/XWayland in the stack.
                  ╰─────╯         pomodoro: optional
 ```
 
-## Version 0.2.0
+## Version 0.2.1
 
-Cursor tracking now also works on KDE Plasma 6, GNOME Shell with the
-bundled extension, Wayfire and Sway with the required protocols.
-When upgrading, set `cursor_source=auto` and check the
+The Christmas tree hides a second tune. This time the cats sing!
+If upgrading from a version before 0.2.0, set `cursor_source=auto` and check the
 [requirements for your desktop](#compositor-support).
 
 The cat chases the cursor, sits and swishes its tail, and curls
@@ -81,9 +80,9 @@ Required system packages:
 | Arch / CachyOS | `sudo pacman -S --needed base-devel cmake pkgconf wayland wayland-protocols glib2 cairo pango` |
 | Debian / Ubuntu | `sudo apt install build-essential cmake pkg-config libwayland-dev wayland-protocols libwayland-bin libglib2.0-dev libcairo2-dev libpango1.0-dev` |
 
-The new Wayland integrations in 0.2.0 were tested in virtual sessions
-on NixOS x86_64. The tests on Fedora 45, Ubuntu 26.10 and 26.04 LTS,
-Debian 13, Arch Linux and CachyOS apply to 0.1.7.
+For 0.2.1 we build and run automated tests on x86_64 for Fedora 45,
+Ubuntu 26.10 and 26.04 LTS, Debian 13, Arch Linux, CachyOS and NixOS 26.11.
+Graphical tests run in virtual sessions on NixOS.
 
 For PipeWire audio install `pipewire-utils` on Fedora, `pipewire-bin` on Debian
 and Ubuntu or `pipewire-audio` on Arch and CachyOS. The Nix package includes
