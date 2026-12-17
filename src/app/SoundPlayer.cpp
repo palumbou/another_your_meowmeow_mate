@@ -41,11 +41,12 @@ bool SoundPlayer::spawn(const char* player) {
     return true;
 }
 
-void SoundPlayer::play(std::string_view clip, bool interrupt_meow) {
+void SoundPlayer::play(std::string_view clip, bool music) {
     if (unavailable_) return;
     reap();
     if (pid_ > 0) {
-        if (!interrupt_meow || music_) return;
+        // Only a different song can interrupt playback.
+        if (!music || clip_.filename() == clip) return;
         stop();
     }
     if (directory_.empty()) {
@@ -61,7 +62,6 @@ void SoundPlayer::play(std::string_view clip, bool interrupt_meow) {
     }
     if (!directory_.empty()) {
         clip_ = directory_ / clip;
-        music_ = interrupt_meow;
         if (pipewire_ && spawn("pw-play")) return;
         pipewire_ = false;
         if (spawn("paplay")) return;

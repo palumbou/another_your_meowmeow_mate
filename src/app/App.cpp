@@ -454,7 +454,9 @@ void App::on_pointer(OverlaySurface::PointerEvent event, uint32_t button, double
         return;
     }
     if (tree_grab_ && tree_) {
-        if (event == Event::Motion || (event == Event::Release && button == left)) {
+        if (event == Event::Press && button == right && cfg_.sound_enabled && tree_->contains(gx, gy)) {
+            sound_.play("christmas-cats.ogg", true);
+        } else if (event == Event::Motion || (event == Event::Release && button == left)) {
             Rect screen = overlay_.output_at(gx, gy);
             if (!screen.w) screen = tree_->output;
             const auto before = *tree_;

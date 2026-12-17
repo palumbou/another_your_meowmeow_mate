@@ -90,8 +90,20 @@ it touches swings more widely. It may change sides after a nap. Move
 the pointer to interrupt play. Find the tree at the bottom centre of the
 primary display. Drag it to an edge with the left button. Check that the cat
 can still reach a bauble. Right-click the tree for *Jingle Bells* and the
-main cat for its activities. Outside focus sessions, expect a meow every
-20–45 seconds. With `sound_enabled=false` dragging still works silently.
+main cat for its activities.
+
+<details>
+<summary>How to test the tree’s musical surprise</summary>
+
+Hold the left mouse button on the tree and right-click. The cat choir
+should replace *Jingle Bells*. Right-click again while holding the left
+button and check that the choir keeps singing without restarting. Release
+the left button and right-click to switch back to *Jingle Bells*.
+
+</details>
+
+Outside focus sessions, expect a meow every 20–45 seconds.
+With `sound_enabled=false` both songs stay muted and dragging still works.
 
 If you have **multiple monitors**, drag the cursor across to a secondary
 output: the pet should appear on the monitor where the cursor is and

@@ -170,7 +170,7 @@ endif()
 
 install(TARGETS aymm RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 target_compile_definitions(aymm_core PRIVATE AYMM_AUDIO_DIR="${CMAKE_INSTALL_FULL_DATADIR}/aymm/audio")
-foreach(clip IN ITEMS meow-1 meow-2 meow-3 christmas)
+foreach(clip IN ITEMS meow-1 meow-2 meow-3 christmas christmas-cats)
     configure_file(assets/audio/${clip}.ogg audio/${clip}.ogg COPYONLY)
 endforeach()
 install(DIRECTORY integrations/gnome/ DESTINATION ${CMAKE_INSTALL_DATADIR}/aymm/gnome/aymm@palumbou.github.io)

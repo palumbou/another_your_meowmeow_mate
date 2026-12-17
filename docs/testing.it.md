@@ -91,8 +91,21 @@ riposino può cambiare lato. Muovi il mouse per interrompere il gioco.
 Cerca l’albero in basso al centro dello schermo principale. Trascinalo fino
 al bordo con il tasto sinistro e verifica che il gatto raggiunga ancora una
 pallina. Fai clic destro sull’albero per *Jingle Bells* e sul gatto principale
-per le attività. Fuori dal focus puoi sentire un miagolio ogni 20–45 secondi.
-Con `sound_enabled=false` puoi ancora trascinare l’albero in silenzio.
+per le attività.
+
+<details>
+<summary>Come provare la sorpresa musicale dell’albero</summary>
+
+Tieni premuto il tasto sinistro sull’albero e fai clic destro. Il coro dei
+gatti deve sostituire *Jingle Bells*. Ripeti il clic destro tenendo premuto
+il sinistro e verifica che il coro prosegua senza ricominciare. Rilascia il
+sinistro e fai clic destro per tornare a *Jingle Bells*.
+
+</details>
+
+Fuori dal focus puoi sentire un miagolio ogni 20–45 secondi.
+Con `sound_enabled=false` puoi ancora trascinare l’albero ed entrambi i
+brani restano muti.
 
 Con **più monitor**, trascina il cursore su un output secondario: il pet
 deve apparire sul monitor dove c'è il cursore e sparire dall'altro.

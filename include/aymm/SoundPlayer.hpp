@@ -9,7 +9,7 @@ namespace aymm {
 class SoundPlayer {
 public:
     ~SoundPlayer();
-    void play(std::string_view clip, bool interrupt_meow = false);
+    void play(std::string_view clip, bool music = false);
     void reap();
     void stop();
 
@@ -19,7 +19,6 @@ private:
     std::filesystem::path clip_;
     bool pipewire_ = true;
     pid_t pid_ = -1;
-    bool music_ = false;
     bool unavailable_ = false;
 };
 
